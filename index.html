@@ -375,6 +375,14 @@ input.n:focus{border-color:var(--vino);outline:none}
   font-size:13px;font-weight:700;background:var(--card)}
 .lppx.prov{border-color:var(--ambar-linea);background:var(--amber-soft);color:var(--amber)}
 .lppx.cero{border-color:var(--rojo-linea);background:var(--red-soft);color:var(--falta);font-weight:800}
+.chpas{display:inline-grid;place-items:center;width:26px;height:24px;border:1.5px solid var(--line);
+ border-radius:7px;background:var(--entrada);cursor:pointer;position:relative}
+.chpas:hover{border-color:var(--green)}
+.chpas input{position:absolute;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
+.chpas i{font-style:normal;font-size:13px;font-weight:800;color:transparent;line-height:1}
+.chpas.on{background:var(--green-soft);border-color:var(--green)}
+.chpas.on i{color:var(--green-txt)}
+.chpas input:disabled{cursor:default}
 .lpq{margin-left:auto;width:220px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;background:var(--entrada)}
 .lpq:focus{outline:0;border-color:var(--vino)}
 .rcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
@@ -1151,7 +1159,14 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
       <select id="lp-f-col" class="fld" style="width:auto" onchange="rowsLista()"></select>
       <select id="lp-f-cat" class="fld" style="width:auto" onchange="rowsLista()"></select>
       <select id="lp-f-temp" class="fld" style="width:auto" onchange="rowsLista()"></select>
+      <select id="lp-f-odoo" class="fld" style="width:auto" title="Si ya pasaste la referencia al otro sistema" onchange="rowsLista()">
+        <option value="">Pasadas y pendientes</option>
+        <option value="no">Falta pasar al otro sistema</option>
+        <option value="si">Ya pasadas al otro sistema</option>
+      </select>
       <button class="btn ghost sm" onclick="limpiarFiltroLp()">Limpiar</button>
+      <button class="btn ghost sm" id="lp-pasar" title="Pone la marca de pasado a todo lo que está en el filtro" onclick="pasarFiltradas(true)">Marcar lo filtrado</button>
+      <button class="btn ghost sm" id="lp-despasar" title="Quita la marca de pasado a todo lo que está en el filtro" onclick="pasarFiltradas(false)">Quitar marca</button>
       <span class="mini" style="margin:0 0 0 auto">Armando la lista de</span>
       <select id="lp-cli" class="fld" style="width:auto" title="Cada cliente tiene su propia lista" onchange="cambiarCliLp()"></select>
     </div>
@@ -6299,16 +6314,38 @@ function precioLp(r,ci){
     return {pvp:f.pre.pvp[ci].pvp,pre:true,fecha:f.pre.fecha};
   return {pvp:plCalc(ci).pvp,pre:false};
 }
+/* ====== PASADO AL OTRO SISTEMA ======
+   Cada referencia guarda el día en que se pasó al otro sistema (Odoo). Así no
+   hay que ir revisando una por una: se marca en la lista de precios y queda
+   guardado en la nube como cualquier otro dato del producto. */
+const yaPasado=r=>{const x=byRef(r);return !!(x&&x.odoo)};
+function marcarPasado(r,v){
+  if(!puedeEditar())return sinPermiso();
+  const x=byRef(r);if(!x)return;
+  x.odoo=v?hoyISO():'';
+  autosave();rowsLista();
+}
+function pasarFiltradas(v){
+  if(!puedeEditar())return sinPermiso();
+  const l=lpLista().filter(x=>yaPasado(x.r)!==v);
+  if(!l.length){toast('Nada que cambiar',v?'Todo lo del filtro ya está marcado como pasado.':'Nada del filtro está marcado.');return}
+  if(!confirm((v?'Marcar como pasadas al otro sistema ':'Quitar la marca de ')+l.length+' referencia'+(l.length===1?'':'s')+' del filtro.\n\n¿Sigo?'))return;
+  l.forEach(x=>{x.odoo=v?hoyISO():''});
+  autosave();rowsLista();
+  toast(v?l.length+' marcada'+(l.length===1?'':'s')+' como pasadas':'Marca quitada a '+l.length,
+    v?'Quedaron con fecha '+fechaBonita(hoyISO())+'.':'Vuelven a quedar pendientes de pasar.');
+}
 function lpLista(){
   const q=($('lp-q')&&$('lp-q').value||'').toLowerCase();
   const v=id=>($(id)&&$(id).value)||'';
-  const co=v('lp-f-cons'),cl=v('lp-f-col'),ca=v('lp-f-cat'),te=v('lp-f-temp');
+  const co=v('lp-f-cons'),cl=v('lp-f-col'),ca=v('lp-f-cat'),te=v('lp-f-temp'),od=v('lp-f-odoo');
   return activos().filter(x=>enLpModo(x.r))
     .filter(x=>!q||(x.r+' '+x.n).toLowerCase().includes(q))
-    .filter(x=>(!co||consDeRef(x.r).some(c=>c.id===co))&&(!cl||x.col===cl)&&(!ca||x.cat===ca)&&(!te||x.temporada===te));
+    .filter(x=>(!co||consDeRef(x.r).some(c=>c.id===co))&&(!cl||x.col===cl)&&(!ca||x.cat===ca)&&(!te||x.temporada===te))
+    .filter(x=>!od||(od==='si'?yaPasado(x.r):!yaPasado(x.r)));
 }
 function limpiarFiltroLp(){
-  ['lp-q','lp-f-cons','lp-f-col','lp-f-cat','lp-f-temp'].forEach(id=>{const e=$(id);if(e)e.value=''});
+  ['lp-q','lp-f-cons','lp-f-col','lp-f-cat','lp-f-temp','lp-f-odoo'].forEach(id=>{const e=$(id);if(e)e.value=''});
   rowsLista();
 }
 function toggleLp(r,v){
@@ -6324,7 +6361,9 @@ function toggleAllLp(v){
 function pintarSubLp(){
   const lista=lpLista(),sel=listaEnvio(),marcadas=lista.filter(x=>sel.has(x.r)).length;
   const qt=lpModo==='pre'?'referencias con pre costeo':lpModo==='todas'?'referencias con precio (cerrado o de pre costeo)':'referencias con precio cerrado';
+  const pas=lista.filter(x=>yaPasado(x.r)).length,fal=lista.length-pas;
   if($('lp-s'))$('lp-s').innerHTML=lista.length+' de '+REFS.length+' '+qt
+    +(lista.length?' · <b>'+pas+' ya pasada'+(pas===1?'':'s')+' al otro sistema</b>, falta'+(fal===1?'':'n')+' '+fal:'')
     +(marcadas?' · <b>'+marcadas+' de la lista est'+(marcadas===1?'á':'án')+' aquí</b>':'');
   pintarEnvio();
 }
@@ -6351,9 +6390,10 @@ function rowsLista(){
   $('lp-head').innerHTML=`<tr><th style="width:62px"><button class="btn ghost sm" id="lp-all"
       title="${todas?'Quitar de la lista todo lo que está en el filtro':'Añadir a la lista todo lo que está en el filtro'}"
       onclick="toggleAllLp(${todas?'false':'true'})">${todas?'− todo':'+ todo'}</button></th>`
+    +`<th style="width:54px" title="Marca las que ya pasaste al otro sistema">Pasado</th>`
     +'<th class="l" style="width:52px"></th><th class="l">Producto</th>'+
     CLI.map(c=>`<th title="${c.cli} · ${c.zona}">${abbr(c.cli)} USD</th>`).join('')+'</tr>';
-  const cols=CLI.length+3;
+  const cols=CLI.length+4;
   const grupos={};list.forEach(x=>{(grupos[x.sub]=grupos[x.sub]||[]).push(x)});
   let rows='';
   Object.keys(grupos).sort().forEach(sub=>{
@@ -6370,6 +6410,8 @@ function rowsLista(){
       rows+=`<tr>
         <td><button class="btn ghost sm lpadd ${sel.has(x.r)?'on':''}" onclick="toggleLp('${x.r}',${sel.has(x.r)?'false':'true'})"
           title="${sel.has(x.r)?'Quitar de la lista de '+escR(nombreCliLp()):'Añadir a la lista de '+escR(nombreCliLp())}">${sel.has(x.r)?'✓':'+'}</button></td>
+        <td><label class="chpas ${yaPasado(x.r)?'on':''}" title="${yaPasado(x.r)?'Pasado al otro sistema el '+fechaBonita(byRef(x.r).odoo)+' · clic para quitar la marca':'Todavía no se pasa al otro sistema · clic para marcarla'}">
+          <input type="checkbox" ${yaPasado(x.r)?'checked':''} ${puedeEditar()?'':'disabled'} onchange="marcarPasado('${x.r}',this.checked)"><i>✓</i></label></td>
         <td><div class="lpth" ${FOTO[x.r]?`data-zoom="${escR(FOTO[x.r])}" data-zoom-t="${escR(x.r)} · ${escR(x.n)}"`:''}>${FOTO[x.r]?`<img src="${FOTO[x.r]}">`:'<div class="nof">sin foto</div>'}</div></td>
         <td class="l" style="text-align:left">
           <div class="lpnm">${x.n}</div>
