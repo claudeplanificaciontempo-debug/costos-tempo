@@ -363,11 +363,14 @@ input.n:focus{border-color:var(--vino);outline:none}
   font-weight:700;padding:10px 12px;text-align:center;white-space:nowrap}
 .lptab thead th.l{text-align:left}
 .lptab tbody td{border-bottom:1px solid var(--line-soft);padding:9px 12px;text-align:center;vertical-align:middle}
+.lptab tbody td.l{text-align:left}
 .lptab tbody tr:hover{background:var(--suave)}
 .lpth{width:52px;height:60px;border-radius:8px;overflow:hidden;background:var(--suave);display:grid;place-items:center}
 .lpth img{width:100%;height:100%;object-fit:cover}
 .lpth .nof{font-size:8.5px;color:var(--ink-3)}
 .lpnm{font-size:12.5px;font-weight:700;letter-spacing:-.01em}
+.lpnm.abrir{cursor:pointer}
+.lpnm.abrir:hover{color:var(--vino-2);text-decoration:underline}
 .lpref{display:inline-block;margin-top:4px;font-size:10px;font-weight:700;color:var(--ink-2);
   background:var(--line-soft);border-radius:5px;padding:2px 7px}
 .lptipo{font-size:10.5px;color:var(--ink-3);margin-top:3px}
@@ -1486,6 +1489,13 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
       <div id="dif-cuerpo"></div>
     </div>
     <div class="modal-f"><button class="btn ghost" onclick="cerrar('ovl-dif')">Cerrar</button></div>
+  </div>
+</div>
+<div id="ovl-ro" class="ovl hide">
+  <div class="modal" style="max-width:1000px">
+    <div class="modal-h"><h2 id="ro-t">Cómo está costeada</h2><div class="mini" id="ro-s" style="margin:4px 0 0"></div></div>
+    <div class="modal-b"><div id="ro-b"></div></div>
+    <div class="modal-f" id="ro-f"></div>
   </div>
 </div>
 <div id="ovl-usos" class="ovl hide">
@@ -5358,6 +5368,68 @@ function usosDeMat(cod){
   });
   return out.sort((a,b)=>String(a.x.r).localeCompare(String(b.x.r),'es'));
 }
+/* ====== VER CÓMO ESTÁ COSTEADA (solo lectura) ======
+   Desde la lista de precios, clic en el nombre abre esta ventana: la tela y
+   los insumos de la prenda, los tiempos y, para quien puede ver costos, la
+   plata. Nadie edita nada desde aquí. */
+function verComoSeCostea(r){
+  const x=byRef(r);if(!x)return;
+  const f=FICHAS[r]||{lines:[],cen:{},pl:[]};
+  const g=cur;cur=r;calc();const T={...TOT};
+  const plata=!soloPrecios();
+  const ETQ={mp:'Tela',ins:'Insumo',dec:'Decoración',srv:'Servicio'};
+  const lin=(f.lines||[]).map(l=>{
+    const m=byCode(l.c);
+    const q=+l.q||0,d=+l.d||0;
+    const imp=m?q*(1+d/100)*precio(l,m):0;
+    return {c:l.c,d:m?m.d:'(ya no está en el catálogo)',k:m?m.k:'',um:m?m.um:'',q,des:d,imp,pan:l.pan||''};
+  });
+  const orden={mp:0,ins:1,dec:2,srv:3};
+  lin.sort((a,b)=>(orden[a.k]??9)-(orden[b.k]??9)||String(a.d).localeCompare(String(b.d)));
+  const telas=lin.filter(l=>l.k==='mp');
+  const filas=lin.map(l=>`<tr>
+      <td class="l"><span class="chip${l.k==='mp'?' o':''}">${escR(ETQ[l.k]||'—')}</span></td>
+      <td class="l"><b style="font-weight:600">${escR(l.d)}</b><div class="mini" style="margin:0">${escR(l.c)}${l.pan?' · pantone '+escR(l.pan):''}</div></td>
+      <td style="text-align:right">${l.q.toLocaleString('es',{maximumFractionDigits:4})}${l.des?' <span class="mini">+'+l.des+'%</span>':''}</td>
+      <td class="l"><span class="um">${escR(l.um||'')}</span></td>
+      ${plata?`<td style="text-align:right">${fmt(l.imp)}</td>`:''}</tr>`).join('');
+  const cf=CEN.filter(c=>{const z=f.cen&&f.cen[c.id];return z&&z.on&&z.val});
+  const tiempos=cf.map(c=>{
+    const v=+f.cen[c.id].val||0;
+    const imp=c.base==='punt'?(v/1000)*(c.tD+c.tI):v*(c.tD+c.tI);
+    return `<tr><td class="l"><b style="font-weight:600">${escR(c.n)}</b></td>
+      <td style="text-align:right">${v.toLocaleString('es',{maximumFractionDigits:2})}</td>
+      <td class="l"><span class="um">${c.base==='punt'?'puntadas':'minutos'}</span></td>
+      ${plata?`<td style="text-align:right">${fmt(imp)}</td>`:''}</tr>`;
+  }).join('');
+  const px=CLI.map((c,ci)=>{
+    const z=precioLp(r,ci);
+    return `<tr><td class="l"><b style="font-weight:600">${escR(c.cli)}</b><div class="mini" style="margin:0">${escR(c.zona)}</div></td>
+      <td style="text-align:right"><span class="lppx${z.pvp?(z.pre?' prov':''):' cero'}">${fmt(z.pvp)}</span></td>
+      ${plata?`<td style="text-align:right" class="mini">${z.pvp>0?Math.round((z.pvp-T.total)/z.pvp*100)+'% de margen':'—'}</td>`:''}</tr>`;
+  }).join('');
+  const tab=(tit,cab,cuerpo,vacio)=>`<div class="eyebrow" style="margin:14px 0 7px">${tit}</div>`+
+    (cuerpo?`<table class="lptab" style="font-size:12.5px"><thead><tr>${cab}</tr></thead><tbody>${cuerpo}</tbody></table>`
+          :`<div class="empty">${vacio}</div>`);
+  $('ro-t').textContent=x.r+' · '+(x.n||'');
+  $('ro-s').innerHTML=[x.marca,x.dep,x.cat,x.sub,x.col].filter(Boolean).map(escR).join(' · ')
+    +' · <b>'+escR(estadoProd(x))+(f.saved&&!f.edit?' v'+f.ver+(f.fecha?' del '+escR(f.fecha):''):'')+'</b>'
+    +(telas.length?' · tela: <b>'+telas.map(t=>escR(t.d)).join(' + ')+'</b>':' · <b>sin tela cargada</b>');
+  $('ro-b').innerHTML=
+    (FOTO[r]?`<div style="float:right;width:124px;margin:0 0 10px 14px"><div class="lpth" style="width:124px;height:150px"><img src="${escR(FOTO[r])}" alt=""></div></div>`:'')
+    +tab('Telas e insumos',`<th class="l" style="width:92px">Qué es</th><th class="l">Material</th><th style="width:96px">Consumo</th><th class="l" style="width:54px">Unidad</th>${plata?'<th style="width:84px">Costo</th>':''}`,
+        filas,'Esta ficha todavía no tiene materiales cargados.')
+    +tab('Tiempos',`<th class="l">Centro</th><th style="width:96px">Valor</th><th class="l" style="width:72px">Medida</th>${plata?'<th style="width:84px">Costo</th>':''}`,
+        tiempos,'Esta ficha todavía no tiene tiempos cargados.')
+    +(plata?`<div class="eyebrow" style="margin:14px 0 7px">Costo</div>
+       <div class="grand" style="border-top:0;margin:0;padding:0"><span>Costo total de la prenda</span><b>${fmt(T.total)}</b></div>
+       <div class="samline"><span>${T.sam.toFixed(2)} minutos de confección</span><span>materiales ${fmt(T.mp+T.ins+T.dec+T.srv)} · mano de obra ${fmt(T.mo+T.moi)}</span></div>`:'')
+    +tab('Precio por cliente',`<th class="l">Cliente</th><th style="width:96px">PVP USD</th>${plata?'<th style="width:96px">Margen</th>':''}`,px,'No hay clientes configurados.');
+  $('ro-f').innerHTML=(puedeEditar()?`<button class="btn" onclick="cerrar('ovl-ro');verFicha('${escR(r)}')">Abrir la ficha</button>`:'')
+    +`<button class="btn ghost" onclick="cerrar('ovl-ro')">Cerrar</button>`;
+  $('ovl-ro').classList.remove('hide');
+  cur=g;calc();
+}
 function verUsos(cod){
   const m=byCode(cod);if(!m)return;
   const lista=usosDeMat(cod);
@@ -6414,7 +6486,7 @@ function rowsLista(){
           <input type="checkbox" ${yaPasado(x.r)?'checked':''} ${puedeEditar()?'':'disabled'} onchange="marcarPasado('${x.r}',this.checked)"><i>✓</i></label></td>
         <td><div class="lpth" ${FOTO[x.r]?`data-zoom="${escR(FOTO[x.r])}" data-zoom-t="${escR(x.r)} · ${escR(x.n)}"`:''}>${FOTO[x.r]?`<img src="${FOTO[x.r]}">`:'<div class="nof">sin foto</div>'}</div></td>
         <td class="l" style="text-align:left">
-          <div class="lpnm">${x.n}</div>
+          <div class="lpnm abrir" title="Ver con qué tela está costeada" onclick="verComoSeCostea('${escR(x.r)}')">${x.n}</div>
           <span class="lpref">${x.r}</span>
           <div class="lptipo">${x.marca?x.marca+' · ':''}${x.dep?x.dep+' · ':''}${x.cat} · ${x.sub}${
             x.col?' · <b style="font-weight:600">'+escR(x.col)+'</b>':''} · ${
