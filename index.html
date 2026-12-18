@@ -3057,6 +3057,9 @@ function rowsHist(){
     bpr.classList.toggle('hide',RO()||!puedePreCostear());
     bpr.textContent=f.pre?'Actualizar el pre costeo · '+fmt(f.pre.total):'Guardar pre costeo · para la propuesta';
   }
+  /* Con la ficha cerrada no se guarda ningún avance: el botón del panel de la
+     izquierda se esconde igual que el de abajo. */
+  const bav=$('bt-avance');if(bav)bav.classList.toggle('hide',RO());
   if(RO()){
     bs.classList.add('hide');br.classList.remove('hide');
     if(bg)bg.disabled=true; if(q){q.disabled=true;q.placeholder='Ficha cerrada · usa Re-costear para modificarla'}
@@ -4839,6 +4842,7 @@ async function forzarGuardado(btnId,etiqueta){
 }
 async function guardarAvance(id){
   const f=F();
+  if(RO()){toast('La ficha está cerrada','Este costo ya quedó cerrado. Para cambiarlo abre un re-costeo, o duplica la referencia.');return}
   /* queda la fecha del último avance: así la ficha se reconoce como empezada
      aunque todavía no tenga tela ni tiempos */
   if(f&&!(f.saved&&!f.edit)){f.av=hoy();draw();rowsProd()}   /* dibujo completo: la etiqueta de la ficha vive en head() */
