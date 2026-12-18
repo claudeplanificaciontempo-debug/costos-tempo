@@ -912,9 +912,9 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
 <!-- ============ PRODUCTOS ============ -->
 <section id="scr-prod" class="hide">
   <div class="crumb"><b>Productos</b></div>
-  <div class="eyebrow">Ficha de productos · edición y carga masiva</div>
+  <div class="eyebrow" id="prod-eyebrow">Ficha de productos · edición y carga masiva</div>
   <div class="kpis" id="kpis-prod"></div>
-  <div class="hint"><b>Aquí se editan los productos: referencia, nombre, categoría, tipo y foto.</b> Con <b>Carga masiva</b> se pegan varios de una vez desde Excel. Con <b>Fotos</b> se suben las imágenes: si el archivo se llama <b>4831 SHORT DESFLECADO.jpg</b> y esa referencia no existe, el producto se crea solo con ese nombre. Clic en la foto o en el nombre para abrir su ficha de costos; el lápiz sobre la foto la reemplaza.</div>
+  <div class="hint" id="prod-hint"><b>Aquí se editan los productos: referencia, nombre, categoría, tipo y foto.</b> Con <b>Carga masiva</b> se pegan varios de una vez desde Excel. Con <b>Fotos</b> se suben las imágenes: si el archivo se llama <b>4831 SHORT DESFLECADO.jpg</b> y esa referencia no existe, el producto se crea solo con ese nombre. Clic en la foto o en el nombre para abrir su ficha de costos; el lápiz sobre la foto la reemplaza.</div>
   <div class="card">
     <div class="card-h"><h2>Productos</h2>
       <div class="menu-wrap" style="margin-left:14px">
@@ -926,6 +926,7 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
       </div>
       <button class="btn ghost sm" id="bt-vista" onclick="cambiarVista()" title="Ver el catálogo como fotos, para revisarlo y presentarlo">▦ Mural</button>
       <button class="btn ghost sm" id="bt-pdf-mural" onclick="pdfMural()" title="Imprimir el mural como está: con los filtros y las agrupaciones puestas. Lleva el costo: es para adentro.">PDF del mural</button>
+      <input id="prod-q" class="lpq" type="text" placeholder="Buscar referencia, nombre o código…" title="Busca en la referencia, el nombre, el código único, la marca, la colección y la categoría" oninput="buscarLuego(rowsProd)">
       <div class="sub" id="prod-sub"></div></div>
     <div id="chips-prod" class="chips hide"></div>
     <div id="panel-filtros" class="filtros hide"></div>
@@ -3116,6 +3117,18 @@ function toast(t,s,tipo){
 /* ====== PRODUCTOS ====== */
 let prodF='todos';
 let SELP=new Set();
+/* Buscador de la lista de productos: una sola caja que mira la referencia, el
+   nombre, el código único, la marca, la colección y la categoría. Separando
+   por espacios se pueden pedir varias cosas a la vez (p. ej. "bvd mujer"). */
+const textoProd=x=>[x.r,x.n,x.cu,x.marca,x.dep,x.col,x.temp,x.cat,x.sub]
+  .map(v=>String(v==null?'':v)).join(' ').toLowerCase();
+function pasaBusqueda(x){
+  const e=$('prod-q'),q=e?String(e.value||'').trim().toLowerCase():'';
+  if(!q)return true;
+  const t=textoProd(x);
+  return q.split(/\s+/).every(p=>t.includes(p));
+}
+const hayBusqueda=()=>{const e=$('prod-q');return !!(e&&String(e.value||'').trim())};
 function prodLista(){
   return REFS.map((x,i)=>({x,i})).filter(({x})=>{
     const f=FICHAS[x.r];
@@ -3129,7 +3142,7 @@ function prodLista(){
     if(prodF==='sindesc')return sinDescribir(x);
     if(prodF==='sincu')return !String(x.cu||'').trim();
     return true;
-  }).filter(({x})=>pasaFiltros(x));
+  }).filter(({x})=>pasaFiltros(x)&&pasaBusqueda(x));
 }
 /* Producto creado por la carga de una colección: tiene foto y referencia, pero
    todavía no tiene con qué costearse. */
@@ -3433,7 +3446,7 @@ function pasaFiltros(x){
   if(RHASTA&&!(x.creado&&x.creado<=RHASTA))return false;
   return true;
 }
-function hayFiltros(){return Object.keys(FPROD).some(k=>FPROD[k]&&FPROD[k].length)||!!FDESDE||!!FHASTA||!!RDESDE||!!RHASTA}
+function hayFiltros(){return Object.keys(FPROD).some(k=>FPROD[k]&&FPROD[k].length)||!!FDESDE||!!FHASTA||!!RDESDE||!!RHASTA||hayBusqueda()}
 
 function toggleMenuAgrupa(){
   const m=$('menu-agrupa');
@@ -3622,6 +3635,7 @@ let tBusca=null;
 function buscarLuego(f){clearTimeout(tBusca);tBusca=setTimeout(f,160)}
 const TANDA=80;
 let topeProd=TANDA,firmaProd='';
+function limpiarBuscaProd(){const e=$('prod-q');if(e)e.value='';rowsProd()}
 function verMasProd(){topeProd+=200;rowsProd();}
 function verTodasProd(){topeProd=1e9;rowsProd();}
 function rowsProd(){
@@ -3629,7 +3643,8 @@ function rowsProd(){
   /* borrar de verdad solo se ofrece mientras se mira el archivo */
   const bda=$('bt-arch-del');if(bda)bda.classList.toggle('hide',prodF!=='arch'||!puedeBorrar());
   /* si cambió el filtro, la agrupación o la vista, se vuelve a la primera tanda */
-  const firma=JSON.stringify([prodF,FPROD,FDESDE,FHASTA,RDESDE,RHASTA,prodAgrupa,prodVista]);
+  const firma=JSON.stringify([prodF,FPROD,FDESDE,FHASTA,RDESDE,RHASTA,prodAgrupa,prodVista,
+    ($('prod-q')||{}).value||'']);
   if(firma!==firmaProd){firmaProd=firma;topeProd=TANDA}
   const lista=prodLista();
   SELP.forEach(r=>{if(!byRef(r))SELP.delete(r)});
@@ -3639,7 +3654,9 @@ function rowsProd(){
         <button class="btn ghost sm" onclick="verMasProd()">Ver 200 más</button>
         <button class="btn ghost sm" onclick="verTodasProd()">Ver todas</button>
         <span class="mini" style="margin:0">Los filtros, el buscador y los totales de arriba cuentan las ${lista.length}.</span></div>`:'');
-  $('pr-rows').innerHTML=html||`<div class="empty">${prodF==='todos'?'Sin productos. Usa Carga masiva.':'Ninguna referencia en este estado. <button class="btn ghost sm" onclick="filtrarProd(\'todos\')">Ver todas</button>'}</div>`;
+  $('pr-rows').innerHTML=html||`<div class="empty">${hayBusqueda()
+      ?'Ninguna referencia con esa búsqueda. <button class="btn ghost sm" onclick="limpiarBuscaProd()">Limpiar la búsqueda</button>'
+      :(prodF==='todos'?'Sin productos. Usa Carga masiva.':'Ninguna referencia en este estado. <button class="btn ghost sm" onclick="filtrarProd(\'todos\')">Ver todas</button>')}</div>`;
   autosave();
   $('prod-sub').innerHTML=(prodF==='pend'
       ?`<b>Pendientes</b> · ${lista.length} de ${REFS.length} <button class="btn ghost sm" style="margin-left:8px" onclick="siguientePend()">Terminar el siguiente</button> <button class="btn ghost sm" onclick="filtrarProd('todos')">Ver todas</button>`
@@ -4254,6 +4271,11 @@ function aplicarRolUI(){
   /* con permiso de contador no se borra nada del catálogo */
   [$('bt-prod-del'),$('bt-arch-del')].forEach(e=>{if(e&&!puedeBorrar())e.classList.add('hide')});
   const bpd=$('bt-prod-del');if(bpd&&puedeBorrar())bpd.classList.remove('hide');
+  /* el texto de arriba no le puede hablar de carga masiva ni de fotos */
+  if(esContador()){
+    const ey=$('prod-eyebrow');if(ey)ey.textContent='Ficha de productos · se crean de uno en uno';
+    const hn=$('prod-hint');if(hn)hn.innerHTML='<b>Aquí se crean los productos: referencia, nombre, categoría y tipo.</b> Con <b>+ Producto</b> se agrega uno y se llenan sus datos en la fila. Clic en la foto o en el nombre para abrir su ficha de costos. Usa el buscador de la derecha para encontrar una referencia.';
+  }
   /* ni carga por lotes ni restablecer el catálogo */
   [$('bt-masiva-prod'),$('bt-masiva-mat'),$('bt-limpiar-mat'),
    $('bt-prod'),$('bt-fotos'),$('bt-bom')].forEach(e=>{
