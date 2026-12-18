@@ -2189,6 +2189,7 @@ function setLineColTxt(i,txt){
 }
 function setV(i,f,v){F().lines[i][f]=num(v);draw(f==='p'?false:true)}
 function setPrecio(i,v){
+  if(!puedeTocarMat(matDeFila(i)))return sinMatAjeno();
   const x=CAT[i];if(!x)return;
   x.p=num(v);x.f=hoy();
   const e=$('mf-'+i);if(e)e.textContent=x.f;
@@ -2207,6 +2208,7 @@ function aniosLista(){
     (num(a)&&num(b))?(+b)-(+a):num(a)?-1:num(b)?1:a.localeCompare(b));
 }
 function setMat(i,f,v){
+  if(!puedeTocarMat(matDeFila(i)))return sinMatAjeno();
   const x=CAT[i];if(!x)return;
   if(f==='d'||f==='fam')v=MAY(v);
   if(f==='c'){
@@ -4085,8 +4087,13 @@ const soloPrecios=()=>ROL==='precios';
 const esContador=()=>ROL==='contador';
 const yo=()=>String((SES&&SES.user&&SES.user.email)||'').trim().toLowerCase();
 const fichaMia=r=>{const f=FICHAS[r||cur];const a=f&&String(f.autor||'').trim().toLowerCase();return !!(a&&yo()&&a===yo())};
+/* Lo que traba al contador de costos es el ESTADO, no quién creó la prenda:
+   un costo CERRADO (Costeada) ya no se toca, y todo lo que siga abierto
+   (Borrador, En avance, Por aprobar) sí se puede trabajar, lo haya empezado
+   quien lo haya empezado. */
+const costoCerrado=r=>{const f=FICHAS[r||cur];return !!(f&&f.saved&&!f.edit)};
 /* al contador solo se le abre lo suyo; a los demás, todo lo que ya podían */
-const puedeTocarFicha=r=>!esContador()||fichaMia(r);
+const puedeTocarFicha=r=>!esContador()||!costoCerrado(r);
 /* nadie borra productos, tandas ni maestros con este permiso */
 const puedeBorrar=()=>!esContador();
 /* puede ponerle precio al material que acaba de crear, sin tocar el resto del catálogo */
@@ -4099,12 +4106,15 @@ const puedeEnviarLista=()=>!esContador();
 /* Los datos de la prenda (referencia, nombre, categoría, fechas, foto, archivo)
    los cambia quien la está costeando, y solo mientras su costo siga abierto.
    Con cualquier otro permiso no cambia nada. */
-const puedeTocarProd=r=>{
-  if(!esContador())return true;
-  const f=FICHAS[r];
-  return fichaMia(r)&&!(f&&f.saved&&!f.edit);
-};
+const puedeTocarProd=r=>!esContador()||!costoCerrado(r);
 const prodDeFila=i=>{const x=REFS[i];return x?x.r:''};
+/* Lo mismo con los materiales: el contador de costos da de alta los suyos y les
+   pone precio, pero no le mueve el costo a una tela que ya usan otras fichas.
+   Los materiales de antes no tienen autor, así que ninguno es suyo. */
+const matMio=c=>{const m=byCode(c),a=m&&String(m.autor||'').trim().toLowerCase();return !!(a&&yo()&&a===yo())};
+const puedeTocarMat=c=>!esContador()||matMio(c);
+const matDeFila=i=>{const x=CAT[i];return x?x.c:''};
+function sinMatAjeno(){toast('Ese material no es tuyo','Solo cambias los materiales que diste de alta tú. Si hay que corregir el costo de una tela que ya se usa, pídeselo a un administrador.');return false}
 function sinProdAjeno(){toast('Ese producto no es tuyo','Solo cambias los datos de las prendas que estás costeando tú, mientras su costo siga abierto.');return false}
 const hdr=(extra={})=>({apikey:SB_KEY,Authorization:'Bearer '+(SES?SES.access_token:SB_KEY),'Content-Type':'application/json',...extra});
 /* fetch con límite de tiempo: si el servidor no responde no se queda colgado, se trata como fallo para reintentar */
@@ -4272,7 +4282,7 @@ async function entrar(){
   rowsCatMat();rowsCentros();rowsCli();rowsProd();draw();
   aplicarRolUI();
   if(soloPrearmado()){toast('Modo prearmado','Puedes crear productos y llenar consumos y tiempos. Mueve el margen o el PVP para ver cómo queda el precio. Estos números son solo para probar: no se guardan. El costo lo cierra un administrador al aprobar.');go('prod')}
-  else if(esContador()){toast('Contador de costos','Puedes crear productos, llenar y cerrar tus fichas y dar de alta materiales. Solo editas los costos que empezaste tú, no se borra nada, y para re-costear uno cerrado se duplica la referencia.');go('prod')}
+  else if(esContador()){toast('Contador de costos','Puedes crear productos, costear todo lo que siga pendiente o en avance, y dar de alta materiales. Lo que ya dice Costeada no se vuelve a tocar: para re-costearlo se duplica la referencia. No se borra nada.');go('prod')}
   else if(ROL==='precosteo'){toast('Modo pre costeo','Puedes crear productos, llenar consumos y tiempos y guardar el pre costeo con el precio que se le ofrece al cliente. Cerrar la versión y cambiar tarifas o precios del catálogo lo hace un administrador.');go('prod')}
   else if(soloPrecios()){toast('Solo lista de precios','Tu usuario ve la lista de precios por cliente. No edita nada.');go('lista')}
   else if(!puedeEditar()){toast('Modo consulta','Tu usuario puede ver precios pero no editar.');go('lista')}
@@ -5447,7 +5457,9 @@ function cerrar(id){$(id).classList.add('hide')}
 let catF='all';
 function agregarMat(){
   const c='NUEVO-'+Date.now().toString(36).toUpperCase();
-  CAT.push({c,d:'NUEVO MATERIAL',k:'mp',um:'u',p:0,f:hoy(),fam:''});
+  const m={c,d:'NUEVO MATERIAL',k:'mp',um:'u',p:0,f:hoy(),fam:''};
+  if(yo())m.autor=yo();
+  CAT.push(m);
   rowsCatMat('all');draw();rowsProd();
   const fila=document.querySelector('#tb-cat tr:last-child input.fld');
   if(fila){fila.scrollIntoView({block:'center'});fila.focus();fila.select&&fila.select()}
@@ -5576,19 +5588,19 @@ function rowsCatMat(f){
   const lista=matLista();
   const usoMat=contarUsos();
   SELM.forEach(c=>{if(!byCode(c))SELM.delete(c)});
-  $('tb-cat').innerHTML=lista.map(({x,i})=>`
-    <tr><td><input type="checkbox" ${SELM.has(x.c)?'checked':''} onchange="toggleMat('${x.c}',this.checked)"></td>
+  $('tb-cat').innerHTML=lista.map(({x,i})=>{const mio=puedeTocarMat(x.c),rd=mio?'':' readonly',ds=mio?'':' disabled';return `
+    <tr><td><input type="checkbox" ${SELM.has(x.c)?'checked':''}${ds} onchange="toggleMat('${x.c}',this.checked)"></td>
     <td class="l"><span class="cod">${x.c}</span></td>
-    <td class="l"><input class="fld may" style="font-weight:600;width:100%" value="${x.d}" onchange="setMat(${i},'d',this.value)"></td>
-    <td class="l"><select class="fld" style="width:auto" onchange="setMat(${i},'k',this.value)">${Object.keys(KN).map(k=>`<option value="${k}" ${k===x.k?'selected':''}>${KN[k][0]}</option>`).join('')}</select></td>
-    <td class="l"><input class="fld may" list="dl-fam" style="width:150px" value="${x.fam||''}" placeholder="—" onchange="setMat(${i},'fam',this.value)"></td>
-    <td><input class="fld" style="width:76px;text-align:center" value="${x.um}" onchange="setMat(${i},'um',this.value)"></td>
-    <td>${puedePrecioMat()?`<input class="n" value="${x.p}" onchange="setPrecio(${i},this.value)" onfocus="this.select()">`:'<span class="ro">'+x.p+'</span>'}</td>
+    <td class="l"><input class="fld may"${rd} style="font-weight:600;width:100%" value="${x.d}" onchange="setMat(${i},'d',this.value)"></td>
+    <td class="l"><select class="fld"${ds} style="width:auto" onchange="setMat(${i},'k',this.value)">${Object.keys(KN).map(k=>`<option value="${k}" ${k===x.k?'selected':''}>${KN[k][0]}</option>`).join('')}</select></td>
+    <td class="l"><input class="fld may"${rd} list="dl-fam" style="width:150px" value="${x.fam||''}" placeholder="—" onchange="setMat(${i},'fam',this.value)"></td>
+    <td><input class="fld"${rd} style="width:76px;text-align:center" value="${x.um}" onchange="setMat(${i},'um',this.value)"></td>
+    <td>${(puedePrecioMat()&&mio)?`<input class="n" value="${x.p}" onchange="setPrecio(${i},this.value)" onfocus="this.select()">`:'<span class="ro">'+x.p+'</span>'}</td>
     <td class="l ro" id="mf-${i}">${x.f}</td>
     <td>${(()=>{const u=usoMat[x.c]||0;
       return u?`<button class="btn ghost sm" style="padding:3px 10px;white-space:nowrap" title="Ver en qué fichas está" onclick="verUsos('${x.c}')">${u} ficha${u===1?'':'s'}</button>`
         :'<span class="ro" title="Ningún producto lo tiene en su ficha">—</span>'})()}</td>
-    <td>${puedeCatalogo()?`<button class="x" title="Borrar material" onclick="borrarMat(${i})">×</button>`:''}</td></tr>`).join('');
+    <td>${puedeCatalogo()?`<button class="x" title="Borrar material" onclick="borrarMat(${i})">×</button>`:''}</td></tr>`}).join('');
   $('nav-mat').textContent=CAT.length;
   $('mat-sub').textContent=lista.length+' de '+CAT.length;
   const fams=[...new Set(CAT.map(x=>x.fam).filter(Boolean))].sort();
