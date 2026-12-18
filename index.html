@@ -937,7 +937,7 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
       <button class="btn org sm" onclick="aplicarMasivo()" title="Cambia ese campo en todos los seleccionados">Aplicar a los seleccionados</button>
       <button class="btn ghost sm" title="Pone la fecha de hoy como día de entrega en los seleccionados" onclick="entregadasHoy()">Entregadas hoy</button>
       <button class="btn ghost sm" id="bulk-arch" title="Los saca de precios y exportaciones, sin borrarlos" onclick="archivarSel()">Archivar</button>
-      <button class="btn ghost sm" style="margin-left:auto" onclick="borrarProdSel()" title="Borra los seleccionados con su ficha y su foto">× Borrar seleccionados</button>
+      <button class="btn ghost sm" id="bt-prod-del" style="margin-left:auto" onclick="borrarProdSel()" title="Borra los seleccionados con su ficha y su foto">× Borrar seleccionados</button>
       <button class="btn ghost sm" onclick="limpiarSelProd()">Cancelar selección</button>
     </div>
     <div class="prow head"><div><input type="checkbox" id="pr-all" onchange="toggleAllProd(this.checked)"></div><div>Foto</div><div>Referencia</div><div>Código único</div><div>Nombre</div><div>Marca</div><div>Departamento</div><div>Año</div><div>Temporada</div><div>Colección</div><div>Categoría</div><div>Tipo de producto</div><div>Costo</div><div></div></div>
@@ -1979,7 +1979,7 @@ function nuevaFicha(pre){
 const PRE={};
 REFS.forEach(x=>FICHAS[x.r]=nuevaFicha(PRE[x.r]||recetaDe(x.cat,x.sub)));
 
-const RO=()=>{const f=F();return (f.saved&&!f.edit)||(typeof puedeEditar==='function'&&!puedeEditar())};
+const RO=()=>{const f=F();return (f.saved&&!f.edit)||(typeof puedeEditar==='function'&&!puedeEditar())||!puedeTocarFicha(cur)};
 let cur='';
 const fichaVacia=()=>({lines:[],cen:{},pl:[],ver:1,saved:false,edit:false,fecha:'',aprob:''});
 /* Cuando no queda ningún producto (lista vacía o todos borrados) no hay ficha que
@@ -2334,6 +2334,7 @@ function rowsSum(){
 /* ---- La pantalla de Consolidados ---- */
 /* Consulta mira las tandas, pero no las toca: ni crea, ni borra, ni les mete
    o les saca prendas, ni les cambia el estado o el cliente. */
+function noBorra(){toast('Tu permiso no borra','El contador de costos no elimina productos, tandas ni materiales. Si hay que borrar algo, pídeselo a un administrador.');return false}
 function sinPermiso(){toast('Solo para consulta','Tu usuario puede ver los consolidados, pero no modificarlos.');return false}
 function nuevoConsolidado(){
   if(!puedeEditar())return sinPermiso();
@@ -2351,6 +2352,7 @@ function setCons(id,campo,v){
   rowsCons();rowsProd();autosave();
 }
 function borrarCons(id){
+  if(!puedeBorrar())return noBorra();
   if(!puedeEditar())return sinPermiso();
   const c=consPorId(id);if(!c)return;
   const n=refsDeCons(id).length;
@@ -2505,7 +2507,7 @@ function rowsCons(){
         ${puedeEditar()?`<button class="btn ghost sm" onclick="abrirAddRef('${c.id}')" title="Agregar referencias que ya existen, de cualquier temporada">+ Agregar referencias</button>
         <button class="btn ghost sm" onclick="fotosDeCons('${c.id}')" title="Cargar una carpeta de fotos a esta tanda">Cargar fotos</button>`:''}
         <button class="btn ghost sm" onclick="verCons('${c.id}','lista')" title="Verlas en la lista">☰ Lista</button>
-        ${puedeEditar()?`<button class="btn ghost sm" title="Borrar la tanda entera · las prendas no se borran" onclick="borrarCons('${c.id}')">× Borrar la tanda</button>`:''}
+        ${(puedeEditar()&&puedeBorrar())?`<button class="btn ghost sm" title="Borrar la tanda entera · las prendas no se borran" onclick="borrarCons('${c.id}')">× Borrar la tanda</button>`:''}
       </div>
       ${CONS_ABIERTO.has(c.id)?filasCons(c.id):''}
     </div>`;
@@ -2993,6 +2995,7 @@ async function guardar(){
     }
     if(f.saved&&f.edit)f.ver++;
     f.saved=true;f.edit=false;f.fecha=hoy();f.aprob=null;f.av='';
+    if(!f.autor&&yo())f.autor=yo();
     f.hist=f.hist||[];
     f.hist.push({ver:f.ver,fecha:f.fecha,total:TOT.total,sam:TOT.sam,pvp:plCalc(0,true).pvp});
     draw();rowsProd();
@@ -3010,13 +3013,23 @@ async function aprobar(){
   return guardar();
 }
 function recostearRef(r){
+  if(esContador())return avisoRecosteo(r);
   cur=r;const f=F();
   if(f.saved&&!f.edit){f.edit=true;}
   draw();go('ficha');window.scrollTo(0,0);
   toast('Re-costeo abierto · REF '+r+' v'+(f.ver+1),'Modifica lo que cambió y guarda para cerrar la nueva versión. La v'+f.ver+' queda en el historial.');
 }
+/* El costo cerrado no se vuelve a abrir con este permiso: se duplica, para que
+   lo que ya se le cotizó al cliente quede como estaba. */
+function avisoRecosteo(r){
+  const x=byRef(r||cur);if(!x)return;
+  toast('Para re-costear, duplica la referencia','El costo cerrado de '+x.r+' no se vuelve a abrir con tu permiso. Duplícala, ponle RECOSTEO en el nombre y trabaja esa copia.');
+  const i=REFS.findIndex(z=>z.r===x.r);
+  if(i>=0&&confirm('El costo de '+x.r+' ya está cerrado y no se puede volver a abrir con tu permiso.\n\n¿Quieres duplicar la referencia para hacer el re-costeo en la copia?'))duplicarProd(i);
+}
 function recostear(){
   const f=F();
+  if(esContador())return avisoRecosteo(cur);
   if(!f.saved)return;
   f.edit=true;draw();
   toast('Re-costeo abierto · v'+(f.ver+1),'La v'+f.ver+' queda en el historial. Guarda para cerrar la nueva versión.');
@@ -3115,6 +3128,7 @@ function sinDescribir(x){
 /* Archivar es quitar de en medio; esto es quitar de verdad. Solo aparece cuando
    se está mirando el archivo, para no borrar nada por descuido. */
 function borrarArchivados(){
+  if(!puedeBorrar())return noBorra();
   const arch=REFS.filter(x=>x.arch);
   if(!arch.length){toast('No hay archivados','El archivo está vacío.');return}
   const lista=arch.map(x=>x.r+' · '+(x.n||'sin nombre'));
@@ -3582,7 +3596,7 @@ function filaProd({x,i}){
         <button class="vst ${x.apr?'on':''}" title="${x.apr?'Muestra aprobada el '+fechaBonita(x.aprFecha)+' · clic para quitar el visto':'Marcar la muestra como aprobada'}" onclick="toggleAprob(${i})">✓</button>
         <button class="x" title="Duplicar con su ficha de costos" onclick="duplicarProd(${i})">⧉</button>
         <button class="x" title="${x.arch?'Restaurar':'Archivar'}" onclick="toggleArchivo(${i})">${x.arch?'⤴':'🗄'}</button>
-        <button class="x" title="Borrar" onclick="borrarProd(${i})">×</button>
+        ${puedeBorrar()?`<button class="x" title="Borrar" onclick="borrarProd(${i})">×</button>`:''}
       </div>
     </div>`;
 }
@@ -3601,7 +3615,7 @@ function verTodasProd(){topeProd=1e9;rowsProd();}
 function rowsProd(){
   kpis();
   /* borrar de verdad solo se ofrece mientras se mira el archivo */
-  const bda=$('bt-arch-del');if(bda)bda.classList.toggle('hide',prodF!=='arch');
+  const bda=$('bt-arch-del');if(bda)bda.classList.toggle('hide',prodF!=='arch'||!puedeBorrar());
   /* si cambió el filtro, la agrupación o la vista, se vuelve a la primera tanda */
   const firma=JSON.stringify([prodF,FPROD,FDESDE,FHASTA,RDESDE,RHASTA,prodAgrupa,prodVista]);
   if(firma!==firmaProd){firmaProd=firma;topeProd=TANDA}
@@ -3770,7 +3784,9 @@ function nuevoProd(){
   let n=1;while(byRef('NUEVO'+n))n++;
   const r='NUEVO'+n;
   REFS.push({r,n:'PRODUCTO NUEVO',cat:'CAMISETAS',sub:CATEG['CAMISETAS'][0],cu:'',creado:hoyISO()});
-  FICHAS[r]=nuevaFicha(recetaDe('CAMISETAS',CATEG['CAMISETAS'][0]));rowsProd();
+  FICHAS[r]=nuevaFicha(recetaDe('CAMISETAS',CATEG['CAMISETAS'][0]));
+  if(yo())FICHAS[r].autor=yo();
+  rowsProd();
 }
 /* Aprobación de la MUESTRA (la decide quien revisa la prenda). Nada que ver con
    "Aprobar y guardar costo", que es el visto bueno del costo para el rol prearmado. */
@@ -3821,9 +3837,13 @@ function duplicarProd(i){
   if(!r){toast('Falta la referencia','La copia necesita su propia referencia.');return}
   if(byRef(r)){toast('Esa referencia ya existe','Ya hay un producto con la referencia '+r+'.');return}
   const {apr,aprFecha,ent,...resto}=x;
-  REFS.splice(i+1,0,{...resto,r,cu:'',arch:false,creado:hoyISO()});
+  const nom=esContador()&&!/RECOSTEO/i.test(String(x.n||''))?MAY((x.n||'')+' RECOSTEO'):x.n;
+  REFS.splice(i+1,0,{...resto,r,n:nom,cu:'',arch:false,creado:hoyISO()});
   const f=JSON.parse(JSON.stringify(FICHAS[x.r]||nuevaFicha()));
   f.ver=1;f.saved=false;f.edit=false;f.fecha='';f.hist=[];f.aprob=null;f.av='';
+  /* la copia es de quien la hace: así el contador puede trabajarla aunque el
+     original lo haya costeado otra persona */
+  if(yo())f.autor=yo();
   FICHAS[r]=f;
   if(FOTO[x.r])FOTO[r]=FOTO[x.r];
   rowsProd();rowsLista();autosave();
@@ -3833,6 +3853,7 @@ function duplicarProd(i){
 }
 function duplicarActual(){const i=REFS.findIndex(x=>x.r===cur);if(i<0){toast('Sin referencia abierta','Abre una ficha primero.');return}duplicarProd(i)}
 function borrarProd(i){
+  if(!puedeBorrar())return noBorra();
   const x=REFS[i];if(!x)return;
   if(!confirm('¿Borrar '+x.r+(x.n?' · '+x.n:'')+'?\n\nSe borra también su ficha de costos y su foto, y no se puede deshacer.\nSi solo quieres sacarlo de la lista, archívalo con el botón de al lado.'))return;
   quitarProd(i);
@@ -3842,6 +3863,7 @@ function borrarProd(i){
 /* Borrado de los seleccionados: una sola confirmación para todos, con los
    códigos a la vista, porque borrar de a uno invita a equivocarse. */
 function borrarProdSel(){
+  if(!puedeBorrar())return noBorra();
   const refs=[...SELP].filter(r=>byRef(r));
   if(!refs.length){toast('No hay nada seleccionado','Marca las casillas de los productos que quieres borrar.');return}
   const lista=refs.slice(0,10).join(', ')+(refs.length>10?' y '+(refs.length-10)+' más':'');
@@ -3997,10 +4019,10 @@ const SB_URL='https://oepsutldxratrvozpulq.supabase.co';
 const SB_KEY='sb_publishable_pHQzXo-l10F1UjEndIc8Nw_ryvvSkMU';
 const SKEY='costos_tempo_sesion';
 let SES=null,ROL='consulta',NOMBRE='',ONLINE=false,lastSent={},syncing=false,pendiente=false;
-const puedeEditar=()=>['admin','planificacion','precosteo','prearmado'].includes(ROL);
+const puedeEditar=()=>['admin','planificacion','precosteo','prearmado','contador'].includes(ROL);
 /* cerrar la versión y aprobar: solo quien manda */
 const puedeEditarCostos=()=>['admin','planificacion'].includes(ROL);
-const puedeCrearMat=()=>['admin','planificacion','precosteo','prearmado'].includes(ROL);
+const puedeCrearMat=()=>['admin','planificacion','precosteo','prearmado','contador'].includes(ROL);
 const esAdmin=()=>ROL==='admin';
 const soloPrearmado=()=>ROL==='prearmado';
 /* llena la ficha y deja el precio de la propuesta, pero no cierra nada */
@@ -4011,6 +4033,20 @@ const enviaAprobacion=()=>['precosteo','prearmado'].includes(ROL);
 const puedeCatalogo=()=>['admin','planificacion'].includes(ROL);
 /* solo mira la lista de precios */
 const soloPrecios=()=>ROL==='precios';
+/* ====== CONTADOR DE COSTOS ======
+   Hace sus propios costos: crea productos, llena la ficha y da de alta
+   materiales. No borra nada y solo puede tocar las fichas que él mismo
+   empezó. Para re-costear una cerrada duplica la referencia, para que el
+   costo que ya quedó firme no se mueva. */
+const esContador=()=>ROL==='contador';
+const yo=()=>String((SES&&SES.user&&SES.user.email)||'').trim().toLowerCase();
+const fichaMia=r=>{const f=FICHAS[r||cur];const a=f&&String(f.autor||'').trim().toLowerCase();return !!(a&&yo()&&a===yo())};
+/* al contador solo se le abre lo suyo; a los demás, todo lo que ya podían */
+const puedeTocarFicha=r=>!esContador()||fichaMia(r);
+/* nadie borra productos, tandas ni maestros con este permiso */
+const puedeBorrar=()=>!esContador();
+/* puede ponerle precio al material que acaba de crear, sin tocar el resto del catálogo */
+const puedePrecioMat=()=>puedeCatalogo()||esContador();
 const hdr=(extra={})=>({apikey:SB_KEY,Authorization:'Bearer '+(SES?SES.access_token:SB_KEY),'Content-Type':'application/json',...extra});
 /* fetch con límite de tiempo: si el servidor no responde no se queda colgado, se trata como fallo para reintentar */
 async function fetchT(url,opts,ms){
@@ -4177,6 +4213,7 @@ async function entrar(){
   rowsCatMat();rowsCentros();rowsCli();rowsProd();draw();
   aplicarRolUI();
   if(soloPrearmado()){toast('Modo prearmado','Puedes crear productos y llenar consumos y tiempos. Mueve el margen o el PVP para ver cómo queda el precio. Estos números son solo para probar: no se guardan. El costo lo cierra un administrador al aprobar.');go('prod')}
+  else if(esContador()){toast('Contador de costos','Puedes crear productos, llenar y cerrar tus fichas y dar de alta materiales. Solo editas los costos que empezaste tú, no se borra nada, y para re-costear uno cerrado se duplica la referencia.');go('prod')}
   else if(ROL==='precosteo'){toast('Modo pre costeo','Puedes crear productos, llenar consumos y tiempos y guardar el pre costeo con el precio que se le ofrece al cliente. Cerrar la versión y cambiar tarifas o precios del catálogo lo hace un administrador.');go('prod')}
   else if(soloPrecios()){toast('Solo lista de precios','Tu usuario ve la lista de precios por cliente. No edita nada.');go('lista')}
   else if(!puedeEditar()){toast('Modo consulta','Tu usuario puede ver precios pero no editar.');go('lista')}
@@ -4189,7 +4226,7 @@ async function entrar(){
 function aplicarRolUI(){
   /* qué pantallas ve cada permiso */
   const fuera=soloPrearmado()?['centros','lista','exp']
-    :ROL==='precosteo'?['centros','exp']
+    :(ROL==='precosteo'||esContador())?['centros','exp']
     :soloPrecios()?['prod','ficha','cons','mat','cat','centros','rep','exp']
     :[];
   document.querySelectorAll('.nav-item').forEach(el=>{
@@ -4199,6 +4236,9 @@ function aplicarRolUI(){
   const xc=$('lp-xcosto');if(xc)xc.classList.toggle('hide',!puedeEditar());
   /* crear o borrar tandas tampoco */
   const nc=$('bt-nuevo-cons');if(nc)nc.classList.toggle('hide',!puedeEditar());
+  /* con permiso de contador no se borra nada del catálogo */
+  [$('bt-prod-del'),$('bt-arch-del')].forEach(e=>{if(e&&!puedeBorrar())e.classList.add('hide')});
+  const bpd=$('bt-prod-del');if(bpd&&puedeBorrar())bpd.classList.remove('hide');
 }
 /* Red de seguridad: si por lo que sea quedaran dos productos con la misma
    referencia, se le pone sufijo al segundo en vez de dejar que la nube rechace
@@ -5469,7 +5509,7 @@ function rowsCatMat(f){
     <td class="l"><select class="fld" style="width:auto" onchange="setMat(${i},'k',this.value)">${Object.keys(KN).map(k=>`<option value="${k}" ${k===x.k?'selected':''}>${KN[k][0]}</option>`).join('')}</select></td>
     <td class="l"><input class="fld may" list="dl-fam" style="width:150px" value="${x.fam||''}" placeholder="—" onchange="setMat(${i},'fam',this.value)"></td>
     <td><input class="fld" style="width:76px;text-align:center" value="${x.um}" onchange="setMat(${i},'um',this.value)"></td>
-    <td>${puedeCatalogo()?`<input class="n" value="${x.p}" onchange="setPrecio(${i},this.value)" onfocus="this.select()">`:'<span class="ro">'+x.p+'</span>'}</td>
+    <td>${puedePrecioMat()?`<input class="n" value="${x.p}" onchange="setPrecio(${i},this.value)" onfocus="this.select()">`:'<span class="ro">'+x.p+'</span>'}</td>
     <td class="l ro" id="mf-${i}">${x.f}</td>
     <td>${(()=>{const u=usoMat[x.c]||0;
       return u?`<button class="btn ghost sm" style="padding:3px 10px;white-space:nowrap" title="Ver en qué fichas está" onclick="verUsos('${x.c}')">${u} ficha${u===1?'':'s'}</button>`
@@ -5590,6 +5630,7 @@ const ROLES_UI=[
   ['planificacion','Edita y cierra costos'],
   ['precosteo','Pre costeo · sin cerrar'],
   ['prearmado','Prearmado · sin precios'],
+  ['contador','Contador de costos'],
   ['precios','Solo lista de precios'],
   ['consulta','Solo consulta']];
 const nombreRol=r=>(ROLES_UI.find(x=>x[0]===r)||[r,r])[1];
