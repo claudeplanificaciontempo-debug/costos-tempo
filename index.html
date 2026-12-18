@@ -944,7 +944,7 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
     <div id="pr-rows"></div>
     <div class="addrow">
       <button id="bt-prod" class="btn org" onclick="guardarProductos()">Guardar productos</button>
-      <button class="btn" onclick="abrirMasiva()">Carga masiva</button>
+      <button class="btn" id="bt-masiva-prod" onclick="abrirMasiva()">Carga masiva</button>
       <button class="btn ghost" onclick="nuevoProd()">+ Producto</button>
       <button class="btn ghost" onclick="abrirFotos()">Fotos</button>
       <button id="bt-arch-del" class="btn ghost hide" onclick="borrarArchivados()" title="Elimina de verdad los productos archivados, con su ficha y su foto">× Eliminar los archivados</button>
@@ -984,8 +984,8 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
       <tbody id="tb-cat"></tbody>
     </table>
     <datalist id="dl-fam"></datalist>
-    <div class="addrow"><button class="btn" onclick="abrirMasivaMat()">Carga masiva</button><button class="btn ghost" onclick="agregarMat()">Agregar ítem</button>
-      <button class="btn ghost" style="margin-left:auto" onclick="limpiarMPeIns()">Restablecer Materia prima e Insumos</button></div>
+    <div class="addrow"><button class="btn" id="bt-masiva-mat" onclick="abrirMasivaMat()">Carga masiva</button><button class="btn ghost" onclick="agregarMat()">Agregar ítem</button>
+      <button class="btn ghost" id="bt-limpiar-mat" style="margin-left:auto" onclick="limpiarMPeIns()">Restablecer Materia prima e Insumos</button></div>
   </div>
   <div class="card">
     <div class="card-h"><h2>Pantones</h2><div class="sub" id="pan-sub"></div></div>
@@ -2334,6 +2334,7 @@ function rowsSum(){
 /* ---- La pantalla de Consolidados ---- */
 /* Consulta mira las tandas, pero no las toca: ni crea, ni borra, ni les mete
    o les saca prendas, ni les cambia el estado o el cliente. */
+function sinMasiva(){toast('La carga masiva no es de tu permiso','Con el permiso de contador de costos los productos y los materiales se crean de uno en uno. Si hay que subir una lista entera, pídeselo a un administrador.');return false}
 function noBorra(){toast('Tu permiso no borra','El contador de costos no elimina productos, tandas ni materiales. Si hay que borrar algo, pídeselo a un administrador.');return false}
 function sinPermiso(){toast('Solo para consulta','Tu usuario puede ver los consolidados, pero no modificarlos.');return false}
 function nuevoConsolidado(){
@@ -4243,6 +4244,9 @@ function aplicarRolUI(){
   /* con permiso de contador no se borra nada del catálogo */
   [$('bt-prod-del'),$('bt-arch-del')].forEach(e=>{if(e&&!puedeBorrar())e.classList.add('hide')});
   const bpd=$('bt-prod-del');if(bpd&&puedeBorrar())bpd.classList.remove('hide');
+  /* ni carga por lotes ni restablecer el catálogo */
+  [$('bt-masiva-prod'),$('bt-masiva-mat'),$('bt-limpiar-mat')].forEach(e=>{
+    if(e)e.classList.toggle('hide',esContador())});
 }
 /* Red de seguridad: si por lo que sea quedaran dos productos con la misma
    referencia, se le pone sufijo al segundo en vez de dejar que la nube rechace
@@ -5175,11 +5179,13 @@ function modoMasiva(m){
   ['prod','mat','receta','tiempos'].forEach(k=>{const b=$('mm-t-'+k);if(b)b.classList.toggle('on',k===m)});
 }
 function abrirMasiva(){
+  if(esContador())return sinMasiva();
   modoMasiva('prod');
   $('mm-ta').value='';$('mm-file-s').textContent='…o pega las filas copiadas de Excel aquí abajo.';
   $('ovl2').classList.remove('hide');
 }
 function abrirMasivaMat(){
+  if(esContador())return sinMasiva();
   modoMasiva('mat');
   $('mm-ta').value='';$('mm-file-s').textContent='…o pega las filas copiadas de Excel aquí abajo.';
   $('ovl2').classList.remove('hide');
