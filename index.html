@@ -3577,7 +3577,7 @@ const OPC_PROD={
 };
 function selProd(i,campo,valor,accion,estilo){
   const v=valor==null?'':String(valor);
-  return `<select class="fld${v?'':' sindef'}" data-op="${campo}" data-i="${i}"${estilo?` style="${estilo}"`:''}
+  return `<select class="fld${v?'':' sindef'}"${puedeTocarProd(prodDeFila(i))?'':' disabled'} data-op="${campo}" data-i="${i}"${estilo?` style="${estilo}"`:''}
     onchange="${accion}"><option value="${escR(v)}" selected>${v?escR(v):'sin definir'}</option></select>`;
 }
 function llenarSel(el){
@@ -3595,22 +3595,23 @@ document.addEventListener('focusin',e=>{const s=e.target.closest&&e.target.close
 document.addEventListener('keydown',e=>{const s=e.target.closest&&e.target.closest('select[data-op]');if(s)llenarSel(s)},true);
 function filaProd({x,i}){
   const f=FICHAS[x.r],t=totRef(x.r);
+  const mio=puedeTocarProd(x.r),ro=mio?'':' disabled',rd=mio?'':' readonly';
   return `<div class="prow">
       <div><input type="checkbox" class="prsel" ${SELP.has(x.r)?'checked':''} onchange="toggleProd('${x.r}',this.checked)"></div>
       <div class="mth" onclick="verFicha('${x.r}')" title="Abrir la ficha de costos"
         ${FOTO[x.r]?`data-zoom="${escR(FOTO[x.r])}" data-zoom-t="${escR(x.r)} · ${escR(x.n)}"`:''}>${FOTO[x.r]?`<img loading="lazy" decoding="async" src="${FOTO[x.r]}">`:'<div class="nof">sin<br>foto</div>'}
-        <button class="edf" title="Cambiar la foto" onclick="event.stopPropagation();pedirFoto(${i})">✎</button></div>
-      <div><input class="fld cod may" style="font-weight:600" value="${x.r}" onchange="setP(${i},'r',this.value)"></div>
+        ${mio?`<button class="edf" title="Cambiar la foto" onclick="event.stopPropagation();pedirFoto(${i})">✎</button>`:''}</div>
+      <div><input class="fld cod may"${rd} style="font-weight:600" value="${x.r}" onchange="setP(${i},'r',this.value)"></div>
       <div><input class="fld cod${x.cu?'':' sindef'}" ${esContador()?'readonly':''} value="${x.cu||''}" placeholder="sin definir" title="Código con el que este producto se empata con el otro sistema" onchange="setP(${i},'cu',this.value)"></div>
       <div>
         <div style="display:flex;align-items:center;gap:3px">
           <div class="pname${x.n?'':' sindef'}" onclick="verFicha('${x.r}')" title="Abrir la ficha de costos">${x.n||'sin describir'}</div>
-          <button class="ednom" title="Cambiarle el nombre, la categoría o el tipo"
-            onclick="event.stopPropagation();abrirClasificar('${x.r}')">✎</button></div>
-        ${sinDescribir(x)?`<button class="btn ghost sm" style="margin:2px 0 4px" title="Ponerle nombre, categoría y tipo" onclick="event.stopPropagation();abrirClasificar('${x.r}')">Clasificar</button>`:''}
+          ${mio?`<button class="ednom" title="Cambiarle el nombre, la categoría o el tipo"
+            onclick="event.stopPropagation();abrirClasificar('${x.r}')">✎</button>`:''}</div>
+        ${(sinDescribir(x)&&mio)?`<button class="btn ghost sm" style="margin:2px 0 4px" title="Ponerle nombre, categoría y tipo" onclick="event.stopPropagation();abrirClasificar('${x.r}')">Clasificar</button>`:''}
         <div class="reg">Registrado ${fechaBonita(x.creado)} ·
           <span class="ent${x.ent?' si':''}">Entregada
-            <input type="date" value="${x.ent||''}" title="Día en que el taller entregó la muestra terminada" onchange="setP(${i},'ent',this.value)">
+            <input type="date"${rd} value="${x.ent||''}" title="Día en que el taller entregó la muestra terminada" onchange="setP(${i},'ent',this.value)">
           </span></div>
       </div>
       <div>${selProd(i,'marca',x.marca,`marcaSel(${i},this)`)}</div>
@@ -3626,9 +3627,9 @@ function filaProd({x,i}){
           ?`<button class="pill ok" style="border:0;cursor:pointer" title="Abrir un re-costeo (nueva versión)" onclick="recostearRef('${x.r}')">v${f.ver} · re-costear</button>`
           :`<span class="pill" title="${f.pre?'Pre costeada el '+f.pre.fecha+' en '+fmt(f.pre.total):(f.av?'Último avance guardado el '+f.av:'Todavía sin empezar')}">${f.edit?'Re-costeo v'+(f.ver+1):(f.pre?'Pre costeada':(enAvance(f)?'En avance':'Borrador'))}</span>`}</div>
       <div style="text-align:right;white-space:nowrap">
-        <button class="vst ${x.apr?'on':''}" title="${x.apr?'Muestra aprobada el '+fechaBonita(x.aprFecha)+' · clic para quitar el visto':'Marcar la muestra como aprobada'}" onclick="toggleAprob(${i})">✓</button>
+        ${mio?`<button class="vst ${x.apr?'on':''}" title="${x.apr?'Muestra aprobada el '+fechaBonita(x.aprFecha)+' · clic para quitar el visto':'Marcar la muestra como aprobada'}" onclick="toggleAprob(${i})">✓</button>`:''}
         <button class="x" title="Duplicar con su ficha de costos" onclick="duplicarProd(${i})">⧉</button>
-        <button class="x" title="${x.arch?'Restaurar':'Archivar'}" onclick="toggleArchivo(${i})">${x.arch?'⤴':'🗄'}</button>
+        ${mio?`<button class="x" title="${x.arch?'Restaurar':'Archivar'}" onclick="toggleArchivo(${i})">${x.arch?'⤴':'🗄'}</button>`:''}
         ${puedeBorrar()?`<button class="x" title="Borrar" onclick="borrarProd(${i})">×</button>`:''}
       </div>
     </div>`;
@@ -3793,6 +3794,7 @@ function setCatHead(f,v){
   setP(i,f,v);
 }
 function setP(i,f,v){
+  if(!puedeTocarProd(prodDeFila(i)))return sinProdAjeno();
   if(f==='r'||f==='n')v=MAY(v);
   const old=REFS[i].r;
   if(f==='r'){
@@ -3830,6 +3832,7 @@ function nuevoProd(){
 /* Aprobación de la MUESTRA (la decide quien revisa la prenda). Nada que ver con
    "Aprobar y guardar costo", que es el visto bueno del costo para el rol prearmado. */
 function toggleAprob(i){
+  if(!puedeTocarProd(prodDeFila(i)))return sinProdAjeno();
   const x=REFS[i];if(!x)return;
   x.apr=!x.apr;
   x.aprFecha=x.apr?hoyISO():'';
@@ -3843,6 +3846,7 @@ function toggleAprobFicha(){
   if(i>=0)toggleAprob(i);
 }
 function toggleArchivo(i){
+  if(!puedeTocarProd(prodDeFila(i)))return sinProdAjeno();
   const x=REFS[i];x.arch=!x.arch;
   toast(x.arch?'Producto archivado':'Producto restaurado',x.r+' · '+x.n+(x.arch?' ya no aparece en precios ni exportaciones.':' vuelve a aparecer en precios y exportaciones.'));
   rowsProd();rowsLista();
@@ -3919,7 +3923,7 @@ async function guardarProductos(){
 
 /* fotos */
 let fotoIdx=null;
-function pedirFoto(i){fotoIdx=i;$('foto-1').value='';$('foto-1').click()}
+function pedirFoto(i){if(!puedeTocarProd(prodDeFila(i)))return sinProdAjeno();fotoIdx=i;$('foto-1').value='';$('foto-1').click()}
 function subirFoto1(fs){
   if(!fs||!fs[0]||fotoIdx===null)return;
   leer(fs[0],d=>{FOTO[REFS[fotoIdx].r]=d;rowsProd();head();autosave();toast('Foto cargada','REF '+REFS[fotoIdx].r)});
@@ -4092,6 +4096,16 @@ const puedePrecioMat=()=>puedeCatalogo()||esContador();
    la mira, la busca y la filtra, pero no la mueve ni la manda. */
 const puedeMarcarPasado=()=>puedeEditar()&&!esContador();
 const puedeEnviarLista=()=>!esContador();
+/* Los datos de la prenda (referencia, nombre, categoría, fechas, foto, archivo)
+   los cambia quien la está costeando, y solo mientras su costo siga abierto.
+   Con cualquier otro permiso no cambia nada. */
+const puedeTocarProd=r=>{
+  if(!esContador())return true;
+  const f=FICHAS[r];
+  return fichaMia(r)&&!(f&&f.saved&&!f.edit);
+};
+const prodDeFila=i=>{const x=REFS[i];return x?x.r:''};
+function sinProdAjeno(){toast('Ese producto no es tuyo','Solo cambias los datos de las prendas que estás costeando tú, mientras su costo siga abierto.');return false}
 const hdr=(extra={})=>({apikey:SB_KEY,Authorization:'Bearer '+(SES?SES.access_token:SB_KEY),'Content-Type':'application/json',...extra});
 /* fetch con límite de tiempo: si el servidor no responde no se queda colgado, se trata como fallo para reintentar */
 async function fetchT(url,opts,ms){
@@ -5067,6 +5081,7 @@ const porClasificar=()=>activos().filter(sinDescribir);
 /* Sirve para los que llegan sin describir y también para corregirle el nombre
    a cualquier producto: el lápiz de la lista entra por aquí. */
 function abrirClasificar(ref){
+  if(ref&&!puedeTocarProd(ref))return sinProdAjeno();
   const x=byRef(ref)||porClasificar()[0];
   if(!x){toast('No queda ninguno','Todos los productos tienen nombre y categoría.');return}
   CLASIF=x.r;pintarClasif();
