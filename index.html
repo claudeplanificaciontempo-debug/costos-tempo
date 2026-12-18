@@ -2861,7 +2861,7 @@ function plCalc(i,real){
 const MARCA_MC='<span class="mk mano">a mano</span><span class="mk calc">calculado</span>';
 function noteHTML(i,r){
   const p=plF()[i];
-  const soltar=p.man?`<div class="soltar-l"><button class="soltar" onclick="soltarPL(${i})" title="Descartar el valor escrito a mano y volver a calcularlo">↺ volver al calculado</button></div>`:'';
+  const soltar=(p.man&&!precioRO())?`<div class="soltar-l"><button class="soltar" onclick="soltarPL(${i})" title="Descartar el valor escrito a mano y volver a calcularlo">↺ volver al calculado</button></div>`:'';
   const gain=r.gan<0?`<div class="gain neg">Pierdes <b>${fmt(Math.abs(r.gan))}</b> por prenda</div>`
                     :`<div class="gain">Ganas <b>${fmt(r.gan)}</b> por prenda</div>`;
   let msg='';
@@ -2879,19 +2879,23 @@ function relTxt(i,r){
   if(p.modo==='sobrebase')return '↳ Ecuador +'+r.up.toFixed(0)+'%';
   return 'meta '+p.meta+'%';
 }
+/* El precio por cliente se congela igual que los consumos y los tiempos: con la
+   ficha cerrada no se escribe a mano. Prearmado es la excepción, porque sus
+   números van a una copia de prueba (SIM_PL) que no se guarda. */
+const precioRO=()=>RO()&&!soloPrearmado();
 function rowsPL(){
   $('plists').innerHTML=plF().map((p,i)=>{
     const r=plCalc(i),sb=p.modo==='sobrebase';
     const f2=sb
       ? `<div class="cellbox ${p.man==='up'?'':'auto'}"><label>% sobre Ecuador ${MARCA_MC}</label>
-           <input id="b-${i}" class="cell-in" type="text" inputmode="decimal" value="+${r.up.toFixed(0)}%" oninput="setPL(${i},'up',this.value)"></div>`
+           <input id="b-${i}" class="cell-in" type="text" inputmode="decimal" ${precioRO()?'readonly':''} value="+${r.up.toFixed(0)}%" oninput="setPL(${i},'up',this.value)"></div>`
       : `<div class="cellbox ${p.man==='pct'?'':'auto'}"><label>Margen % ${MARCA_MC}</label>
-           <input id="b-${i}" class="cell-in" type="text" inputmode="decimal" value="${r.pct.toFixed(0)}%" oninput="setPL(${i},'pct',this.value)"></div>`;
+           <input id="b-${i}" class="cell-in" type="text" inputmode="decimal" ${precioRO()?'readonly':''} value="${r.pct.toFixed(0)}%" oninput="setPL(${i},'pct',this.value)"></div>`;
     return `<div class="plrow ${p.base?'base':''} ${sb?'linked':''}">
       <div class="pl-top"><span class="pl-cli">${p.cli}</span><span class="pl-zona">${p.zona}</span><span class="pl-rel">${relTxt(i,r)}</span></div>
       <div class="pl-in">
         <div class="cellbox ${p.man==='pvp'?'':'auto'}"><label>PVP $ ${MARCA_MC}</label>
-          <input id="p-${i}" class="cell-in" type="text" inputmode="decimal" value="${r.pvp.toFixed(2)}" oninput="setPL(${i},'pvp',this.value)"></div>
+          <input id="p-${i}" class="cell-in" type="text" inputmode="decimal" ${precioRO()?'readonly':''} value="${r.pvp.toFixed(2)}" oninput="setPL(${i},'pvp',this.value)"></div>
         ${f2}</div>
       <div id="n-${i}">${noteHTML(i,r)}</div></div>`;
   }).join('');
@@ -2912,12 +2916,14 @@ function paintPL(edited,field){
   });
 }
 function setPL(i,f,v){
+  if(precioRO())return rowsPL();
   const n=num(v),p=plF()[i];
   p[f]=n;p.man=f;          // lo escribió una persona: desde aquí nada lo recalcula
   paintPL(i,f);
 }
 /* suelta el valor manual y devuelve la fila al cálculo automático */
 function soltarPL(i){
+  if(precioRO())return;
   const p=plF()[i];if(!p.man)return;
   p.man=null;
   if(p.modo==='sobrebase')p.up=p.mas||0; else p.pct=p.meta||0;
