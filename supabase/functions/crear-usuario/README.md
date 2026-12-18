@@ -21,4 +21,4 @@ Se despliega desde el panel de Supabase o con el MCP de Supabase. El código est
 en el proyecto `oepsutldxratrvozpulq`, función `crear-usuario`.
 
 Permisos válidos: `admin`, `planificacion`, `precosteo`, `prearmado`,
-`precios`, `consulta`.
+`precios`, `contador`, `consulta`.
