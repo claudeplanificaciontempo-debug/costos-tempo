@@ -4226,7 +4226,8 @@ async function entrar(){
 function aplicarRolUI(){
   /* qué pantallas ve cada permiso */
   const fuera=soloPrearmado()?['centros','lista','exp']
-    :(ROL==='precosteo'||esContador())?['centros','exp']
+    :esContador()?['cons','cat','centros','rep','exp']
+    :ROL==='precosteo'?['centros','exp']
     :soloPrecios()?['prod','ficha','cons','mat','cat','centros','rep','exp']
     :[];
   document.querySelectorAll('.nav-item').forEach(el=>{
