@@ -2337,6 +2337,8 @@ function rowsSum(){
    o les saca prendas, ni les cambia el estado o el cliente. */
 function sinExportar(){toast('Exportar no es de tu permiso','El archivo de Excel con todos los materiales lo saca un administrador.');return false}
 function sinTocar(){toast('Este costo ya está cerrado','Con tu permiso, de un costo cerrado solo se puede duplicar la referencia para hacer el re-costeo en la copia.');return false}
+function sinMarcar(){toast('Esa marca no es de tu permiso','Quién ya pasó al otro sistema lo lleva planificación. Tú puedes mirar la lista, buscarla y filtrarla.');return false}
+function sinEnvio(){toast('Las listas para el cliente no son de tu permiso','Armar y mandar la lista de un cliente lo hace planificación.');return false}
 function sinMasiva(){toast('La carga masiva no es de tu permiso','Con el permiso de contador de costos los productos y los materiales se crean de uno en uno. Si hay que subir una lista entera, pídeselo a un administrador.');return false}
 function noBorra(){toast('Tu permiso no borra','El contador de costos no elimina productos, tandas ni materiales. Si hay que borrar algo, pídeselo a un administrador.');return false}
 function sinPermiso(){toast('Solo para consulta','Tu usuario puede ver los consolidados, pero no modificarlos.');return false}
@@ -3599,7 +3601,7 @@ function filaProd({x,i}){
         ${FOTO[x.r]?`data-zoom="${escR(FOTO[x.r])}" data-zoom-t="${escR(x.r)} · ${escR(x.n)}"`:''}>${FOTO[x.r]?`<img loading="lazy" decoding="async" src="${FOTO[x.r]}">`:'<div class="nof">sin<br>foto</div>'}
         <button class="edf" title="Cambiar la foto" onclick="event.stopPropagation();pedirFoto(${i})">✎</button></div>
       <div><input class="fld cod may" style="font-weight:600" value="${x.r}" onchange="setP(${i},'r',this.value)"></div>
-      <div><input class="fld cod${x.cu?'':' sindef'}" value="${x.cu||''}" placeholder="sin definir" title="Código con el que este producto se empata con el otro sistema" onchange="setP(${i},'cu',this.value)"></div>
+      <div><input class="fld cod${x.cu?'':' sindef'}" ${esContador()?'readonly':''} value="${x.cu||''}" placeholder="sin definir" title="Código con el que este producto se empata con el otro sistema" onchange="setP(${i},'cu',this.value)"></div>
       <div>
         <div style="display:flex;align-items:center;gap:3px">
           <div class="pname${x.n?'':' sindef'}" onclick="verFicha('${x.r}')" title="Abrir la ficha de costos">${x.n||'sin describir'}</div>
@@ -3709,6 +3711,7 @@ function tarjetaProd({x,i}){
    grupos. Lleva el costo y el estado porque esta hoja es para adentro; la que
    ve el cliente es la propuesta del consolidado. */
 function pdfMural(){
+  if(esContador())return sinExportar();
   const lista=prodLista();
   if(!lista.length){toast('Nada que imprimir','No hay productos con ese filtro.');return}
   const g=cur;
@@ -4084,6 +4087,11 @@ const puedeTocarFicha=r=>!esContador()||fichaMia(r);
 const puedeBorrar=()=>!esContador();
 /* puede ponerle precio al material que acaba de crear, sin tocar el resto del catálogo */
 const puedePrecioMat=()=>puedeCatalogo()||esContador();
+/* La marca de "ya pasó al otro sistema" y las listas que se le arman a un
+   cliente son trabajo de planificación, no del contador de costos: él la lista
+   la mira, la busca y la filtra, pero no la mueve ni la manda. */
+const puedeMarcarPasado=()=>puedeEditar()&&!esContador();
+const puedeEnviarLista=()=>!esContador();
 const hdr=(extra={})=>({apikey:SB_KEY,Authorization:'Bearer '+(SES?SES.access_token:SB_KEY),'Content-Type':'application/json',...extra});
 /* fetch con límite de tiempo: si el servidor no responde no se queda colgado, se trata como fallo para reintentar */
 async function fetchT(url,opts,ms){
@@ -4271,7 +4279,8 @@ function aplicarRolUI(){
     el.classList.toggle('hide',fuera.includes(el.dataset.screen));
   });
   /* el Excel con costo no es para quien solo consulta precios */
-  const xc=$('lp-xcosto');if(xc)xc.classList.toggle('hide',!puedeEditar());
+  const xc=$('lp-xcosto');if(xc)xc.classList.toggle('hide',!puedeEditar()||esContador());
+  [$('lp-pasar'),$('lp-despasar')].forEach(e=>{if(e)e.classList.toggle('hide',!puedeMarcarPasado())});
   /* crear o borrar tandas tampoco */
   const nc=$('bt-nuevo-cons');if(nc)nc.classList.toggle('hide',!puedeEditar());
   /* con permiso de contador no se borra nada del catálogo */
@@ -4284,7 +4293,7 @@ function aplicarRolUI(){
   }
   /* ni carga por lotes ni restablecer el catálogo */
   [$('bt-masiva-prod'),$('bt-masiva-mat'),$('bt-limpiar-mat'),
-   $('bt-prod'),$('bt-fotos'),$('bt-bom')].forEach(e=>{
+   $('bt-prod'),$('bt-fotos'),$('bt-bom'),$('bt-pdf-mural')].forEach(e=>{
     if(e)e.classList.toggle('hide',esContador())});
 }
 /* Red de seguridad: si por lo que sea quedaran dos productos con la misma
@@ -6432,6 +6441,8 @@ function nombreCliLp(){const c=CLI.find(c=>c.id===cliLp());return c?c.cli+' · '
 /* El panel de arriba: qué llevo en la lista de este cliente y cuánto suma */
 function pintarEnvio(){
   const e=$('lp-envio');if(!e)return;
+  if(!puedeEnviarLista()){e.innerHTML='';e.classList.add('hide');return}
+  e.classList.remove('hide');
   const sel=listaEnvio();
   const g=cur;let total=0;
   const ci=Math.max(0,CLI.findIndex(c=>c.id===cliLp()));
@@ -6483,13 +6494,13 @@ function precioLp(r,ci){
    guardado en la nube como cualquier otro dato del producto. */
 const yaPasado=r=>{const x=byRef(r);return !!(x&&x.odoo)};
 function marcarPasado(r,v){
-  if(!puedeEditar())return sinPermiso();
+  if(!puedeMarcarPasado())return sinMarcar();
   const x=byRef(r);if(!x)return;
   x.odoo=v?hoyISO():'';
   autosave();rowsLista();
 }
 function pasarFiltradas(v){
-  if(!puedeEditar())return sinPermiso();
+  if(!puedeMarcarPasado())return sinMarcar();
   const l=lpLista().filter(x=>yaPasado(x.r)!==v);
   if(!l.length){toast('Nada que cambiar',v?'Todo lo del filtro ya está marcado como pasado.':'Nada del filtro está marcado.');return}
   if(!confirm((v?'Marcar como pasadas al otro sistema ':'Quitar la marca de ')+l.length+' referencia'+(l.length===1?'':'s')+' del filtro.\n\n¿Sigo?'))return;
@@ -6512,11 +6523,13 @@ function limpiarFiltroLp(){
   rowsLista();
 }
 function toggleLp(r,v){
+  if(!puedeEnviarLista())return sinEnvio();
   const sel=listaEnvio();
   if(v)sel.add(r);else sel.delete(r);
   guardarEnvios();rowsLista();
 }
 function toggleAllLp(v){
+  if(!puedeEnviarLista())return sinEnvio();
   const rs=lpLista().map(x=>x.r),sel=listaEnvio();
   if(v)rs.forEach(r=>sel.add(r));else rs.forEach(r=>sel.delete(r));
   guardarEnvios();rowsLista();
@@ -6550,9 +6563,9 @@ function rowsLista(){
   const list=lpLista(),sel=listaEnvio();
   sel.forEach(r=>{if(!byRef(r))sel.delete(r)});
   const todas=list.length>0&&list.every(x=>sel.has(x.r));
-  $('lp-head').innerHTML=`<tr><th style="width:62px"><button class="btn ghost sm" id="lp-all"
+  $('lp-head').innerHTML=`<tr><th style="width:62px">${puedeEnviarLista()?`<button class="btn ghost sm" id="lp-all"
       title="${todas?'Quitar de la lista todo lo que está en el filtro':'Añadir a la lista todo lo que está en el filtro'}"
-      onclick="toggleAllLp(${todas?'false':'true'})">${todas?'− todo':'+ todo'}</button></th>`
+      onclick="toggleAllLp(${todas?'false':'true'})">${todas?'− todo':'+ todo'}</button>`:''}</th>`
     +`<th style="width:54px" title="Marca las que ya pasaste al otro sistema">Pasado</th>`
     +'<th class="l" style="width:52px"></th><th class="l">Producto</th>'+
     CLI.map(c=>`<th title="${c.cli} · ${c.zona}">${abbr(c.cli)} USD</th>`).join('')+'</tr>';
@@ -6571,10 +6584,10 @@ function rowsLista(){
         return `<td><span class="lppx${r.pvp?(r.pre?' prov':''):' cero'}" title="${t}">${fmt(r.pvp)}</span></td>`;
       }).join('');
       rows+=`<tr>
-        <td><button class="btn ghost sm lpadd ${sel.has(x.r)?'on':''}" onclick="toggleLp('${x.r}',${sel.has(x.r)?'false':'true'})"
-          title="${sel.has(x.r)?'Quitar de la lista de '+escR(nombreCliLp()):'Añadir a la lista de '+escR(nombreCliLp())}">${sel.has(x.r)?'✓':'+'}</button></td>
+        <td>${puedeEnviarLista()?`<button class="btn ghost sm lpadd ${sel.has(x.r)?'on':''}" onclick="toggleLp('${x.r}',${sel.has(x.r)?'false':'true'})"
+          title="${sel.has(x.r)?'Quitar de la lista de '+escR(nombreCliLp()):'Añadir a la lista de '+escR(nombreCliLp())}">${sel.has(x.r)?'✓':'+'}</button>`:''}</td>
         <td><label class="chpas ${yaPasado(x.r)?'on':''}" title="${yaPasado(x.r)?'Pasado al otro sistema el '+fechaBonita(byRef(x.r).odoo)+' · clic para quitar la marca':'Todavía no se pasa al otro sistema · clic para marcarla'}">
-          <input type="checkbox" ${yaPasado(x.r)?'checked':''} ${puedeEditar()?'':'disabled'} onchange="marcarPasado('${x.r}',this.checked)"><i>✓</i></label></td>
+          <input type="checkbox" ${yaPasado(x.r)?'checked':''} ${puedeMarcarPasado()?'':'disabled'} onchange="marcarPasado('${x.r}',this.checked)"><i>✓</i></label></td>
         <td><div class="lpth" ${FOTO[x.r]?`data-zoom="${escR(FOTO[x.r])}" data-zoom-t="${escR(x.r)} · ${escR(x.n)}"`:''}>${FOTO[x.r]?`<img src="${FOTO[x.r]}">`:'<div class="nof">sin foto</div>'}</div></td>
         <td class="l" style="text-align:left">
           <div class="lpnm abrir" title="Ver con qué tela está costeada" onclick="verComoSeCostea('${escR(x.r)}')">${x.n}</div>
@@ -6594,6 +6607,7 @@ function rowsLista(){
 /* El PDF de la lista: una fila por estilo, igual que el Excel, con la foto
    pequeña, la referencia, el producto y el precio de ese cliente. */
 function pdfListaCliente(){
+  if(!puedeEnviarLista())return sinEnvio();
   const sel=listaEnvio();
   const list=activos().filter(x=>sel.has(x.r)&&enLpModo(x.r));
   if(!list.length){toast('La lista está vacía','Pulsa + en los estilos que le vas a enviar a este cliente.');return}
@@ -6958,6 +6972,7 @@ async function xlsxFichas(){
 /* conCosto=false arma la misma hoja para mandarla al cliente: sin el costo de
    TEMPO y sin el estado interno de la ficha. */
 async function xlsxPrecios(){
+  if(esContador())return sinExportar();
   const list=activos();
   if(!list.length){toast('Nada que exportar','Todavía no hay productos en el catálogo.');return}
   const g=cur,fl=[],altos={};
@@ -7008,6 +7023,7 @@ async function xlsxPrecios(){
    foto y el precio de ese cliente, para pegarlo en el correo o en el formato
    que pida la marca. */
 async function xlsxEnvio(){
+  if(!puedeEnviarLista())return sinEnvio();
   const sel=listaEnvio();
   const list=activos().filter(x=>sel.has(x.r)&&enLpModo(x.r));
   if(!list.length){toast('La lista está vacía','Pulsa + en los estilos que le vas a enviar a este cliente.');return}
