@@ -946,9 +946,9 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
       <button id="bt-prod" class="btn org" onclick="guardarProductos()">Guardar productos</button>
       <button class="btn" id="bt-masiva-prod" onclick="abrirMasiva()">Carga masiva</button>
       <button class="btn ghost" onclick="nuevoProd()">+ Producto</button>
-      <button class="btn ghost" onclick="abrirFotos()">Fotos</button>
+      <button class="btn ghost" id="bt-fotos" onclick="abrirFotos()">Fotos</button>
       <button id="bt-arch-del" class="btn ghost hide" onclick="borrarArchivados()" title="Elimina de verdad los productos archivados, con su ficha y su foto">× Eliminar los archivados</button>
-      <button class="btn ghost" onclick="exportarBOM()">Exportar BOM (Excel)</button>
+      <button class="btn ghost" id="bt-bom" onclick="exportarBOM()">Exportar BOM (Excel)</button>
       <input type="file" id="fotos-in" accept="image/*" multiple class="hide" onchange="subirFotos(this.files)">
       <input type="file" id="col-fotos-in" accept="image/*" multiple webkitdirectory directory class="hide" onchange="cargarColeccion(this.files)">
       <input type="file" id="foto-1" accept="image/*" class="hide" onchange="subirFoto1(this.files)">
@@ -2334,6 +2334,7 @@ function rowsSum(){
 /* ---- La pantalla de Consolidados ---- */
 /* Consulta mira las tandas, pero no las toca: ni crea, ni borra, ni les mete
    o les saca prendas, ni les cambia el estado o el cliente. */
+function sinExportar(){toast('Exportar no es de tu permiso','El archivo de Excel con todos los materiales lo saca un administrador.');return false}
 function sinTocar(){toast('Este costo ya está cerrado','Con tu permiso, de un costo cerrado solo se puede duplicar la referencia para hacer el re-costeo en la copia.');return false}
 function sinMasiva(){toast('La carga masiva no es de tu permiso','Con el permiso de contador de costos los productos y los materiales se crean de uno en uno. Si hay que subir una lista entera, pídeselo a un administrador.');return false}
 function noBorra(){toast('Tu permiso no borra','El contador de costos no elimina productos, tandas ni materiales. Si hay que borrar algo, pídeselo a un administrador.');return false}
@@ -4254,7 +4255,8 @@ function aplicarRolUI(){
   [$('bt-prod-del'),$('bt-arch-del')].forEach(e=>{if(e&&!puedeBorrar())e.classList.add('hide')});
   const bpd=$('bt-prod-del');if(bpd&&puedeBorrar())bpd.classList.remove('hide');
   /* ni carga por lotes ni restablecer el catálogo */
-  [$('bt-masiva-prod'),$('bt-masiva-mat'),$('bt-limpiar-mat')].forEach(e=>{
+  [$('bt-masiva-prod'),$('bt-masiva-mat'),$('bt-limpiar-mat'),
+   $('bt-prod'),$('bt-fotos'),$('bt-bom')].forEach(e=>{
     if(e)e.classList.toggle('hide',esContador())});
 }
 /* Red de seguridad: si por lo que sea quedaran dos productos con la misma
@@ -5020,7 +5022,7 @@ function respaldo(){
 
 /* ====== RECORTE DE UNA IMAGEN CON VARIAS FOTOS ====== */
 let RC=[];
-function abrirFotos(){$('ovl-fotos').classList.remove('hide')}
+function abrirFotos(){if(esContador())return sinMasiva();$('ovl-fotos').classList.remove('hide')}
 /* Clasificar: ponerle nombre, categoría y tipo a lo que entró solo con foto y
    referencia. Encadena con "Guardar y siguiente" para despachar una tanda. */
 let CLASIF='';
@@ -6601,6 +6603,7 @@ function pdfListaCliente(){
   setTimeout(()=>window.print(),250);
 }
 function exportarBOM(){
+  if(esContador())return sinExportar();
   const list=activos().filter(x=>(FICHAS[x.r].lines||[]).length);
   if(!list.length){toast('Nada que exportar','No hay fichas con materiales cargados.');return}
   let out='Codigo_unico;Referencia;Producto;Marca;Departamento;Codigo_material;Material;Tipo;Familia;Color;Consumo;UM\n';
