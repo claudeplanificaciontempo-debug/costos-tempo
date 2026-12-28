@@ -4110,12 +4110,36 @@ function subirFotos(fs){
   $('fotos-in').value='';
 }
 function leer(f,cb){const r=new FileReader();r.onload=()=>reducir(r.result,cb);r.readAsDataURL(f)}
+/* Las fotos se guardan en un punto medio: lo bastante grandes para que se vean
+   bien al ampliarlas, incluso en pantallas de alta resolución, y lo bastante
+   ligeras para que la lista cargue rápido y el almacenamiento no se dispare.
+   Alto máximo 1400 px y calidad 0.86. Nunca se agranda una foto pequeña.
+   El reescalado se hace por pasos: bajar de golpe de 4000 px a 1400 deja la
+   prenda con los bordes "sucios"; a la mitad cada vez, queda limpia. */
+const FOTO_ALTO=1400, FOTO_CALIDAD=0.86;
 function reducir(src,cb){
   const im=new Image();
-  im.onload=()=>{const alt=900,s=Math.min(1,alt/im.height);   /* alto máximo guardado: cubre pantallas de alta resolución */
-    const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
-    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-    cb(c.toDataURL('image/webp',0.82))};
+  im.onload=()=>{
+    try{
+      const s=Math.min(1,FOTO_ALTO/im.height);
+      let w=im.width,h=im.height,c=null;
+      const paso=(dw,dh,fuente,fw,fh)=>{
+        const t=document.createElement('canvas');t.width=dw;t.height=dh;
+        const x=t.getContext('2d');
+        x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
+        x.drawImage(fuente,0,0,fw,fh,0,0,dw,dh);
+        return t;
+      };
+      const fw=Math.max(1,Math.round(im.width*s)),fh=Math.max(1,Math.round(im.height*s));
+      let fuente=im;
+      while(w/2>fw){ w=Math.round(w/2);h=Math.round(h/2);
+        c=paso(w,h,fuente,fuente.width,fuente.height);fuente=c; }
+      c=paso(fw,fh,fuente,fuente.width,fuente.height);
+      const d=c.toDataURL('image/webp',FOTO_CALIDAD);
+      /* si el navegador no sabe webp devuelve un png enorme: entonces jpeg */
+      cb(d.startsWith('data:image/webp')?d:c.toDataURL('image/jpeg',FOTO_CALIDAD));
+    }catch(e){cb(src)}
+  };
   im.onerror=()=>cb(src);
   im.src=src;
 }
