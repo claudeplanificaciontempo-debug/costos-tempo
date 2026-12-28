@@ -819,6 +819,7 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
           <button id="bt-aprmuestra" class="vst-l" onclick="toggleAprobFicha()"><i>✓</i><span>Muestra aprobada</span></button>
           <select class="refsel" id="rh-sel" onchange="setRef(this.value)"></select>
           <button id="bt-avance" class="btn org sm" style="width:100%;margin-top:7px" onclick="guardarAvance()">Guardar avance</button>
+          <button class="btn ghost sm hide" id="bt-asignar" style="width:100%;margin-top:7px" onclick="asignarFicha()"></button>
           <button class="btn ghost sm" id="bt-duplicar" style="width:100%;margin-top:7px" onclick="duplicarActual()">Duplicar esta referencia</button>
           <button class="btn ghost sm" id="bt-editprod" style="width:100%;margin-top:7px" onclick="go('prod')">Editar producto</button>
         </div>
@@ -938,6 +939,7 @@ textarea.ta:focus{border-color:var(--vino);outline:none}
       <button class="btn org sm" onclick="aplicarMasivo()" title="Cambia ese campo en todos los seleccionados">Aplicar a los seleccionados</button>
       <button class="btn ghost sm" title="Pone la fecha de hoy como día de entrega en los seleccionados" onclick="entregadasHoy()">Entregadas hoy</button>
       <button class="btn ghost sm" id="bulk-arch" title="Los saca de precios y exportaciones, sin borrarlos" onclick="archivarSel()">Archivar</button>
+      <button class="btn ghost sm hide" id="bulk-costeador" title="Deja estas fichas a nombre de un contador de costos, para que él las pueda llenar" onclick="asignarSel()">Pasar a un costeador</button>
       <button class="btn ghost sm" id="bt-prod-del" style="margin-left:auto" onclick="borrarProdSel()" title="Borra los seleccionados con su ficha y su foto">× Borrar seleccionados</button>
       <button class="btn ghost sm" onclick="limpiarSelProd()">Cancelar selección</button>
     </div>
@@ -3076,6 +3078,13 @@ function rowsHist(){
   /* Con la ficha cerrada no se guarda ningún avance: el botón del panel de la
      izquierda se esconde igual que el de abajo. */
   const bav=$('bt-avance');if(bav)bav.classList.toggle('hide',RO());
+  const bas=$('bt-asignar');
+  if(bas){
+    bas.classList.toggle('hide',!puedeAsignar());
+    const d=duenoFicha(cur);
+    bas.textContent=d?'Quitarle esta ficha a '+d:'Pasar esta ficha a un costeador';
+    bas.title=d?'La ficha está a nombre de '+d+'. Al quitársela vuelve a ser solo tuya.':'Deja la ficha a nombre de un contador de costos para que él la llene.';
+  }
   /* Con el permiso de contador de costos, en un costo cerrado (o en uno que no
      empezó él) lo único que queda es duplicar: ni editar el producto, ni la
      categoría, ni el visto de la muestra. */
@@ -3217,6 +3226,7 @@ function pintarBulkProd(){
   if(sc&&!sc.options.length)sc.innerHTML=BULK_CAMPOS.map(c=>`<option value="${c.k}">${c.t}</option>`).join('');
   const ba=$('bulk-arch');
   if(ba)ba.textContent=prodF==='arch'?'Restaurar':'Archivar';
+  const bc=$('bulk-costeador');if(bc)bc.classList.toggle('hide',!puedeAsignar());
   pintarBulkValor();
   const all=prodLista().map(({x})=>x.r);
   const allSel=all.length>0&&all.every(r=>SELP.has(r));
@@ -3904,6 +3914,52 @@ function duplicarProd(i){
   toast('Copiado en '+r,'Tiene los mismos materiales, tiempos y márgenes que '+x.r+
     '. Quita lo que no lleve esta versión y cambia el nombre; el costo se aprueba aparte.');
 }
+/* ====== PASAR UNA FICHA A UN CONTADOR DE COSTOS ======
+   El contador solo trabaja las fichas que llevan su correo. Esto es lo que
+   deja a la administradora darle una que ya existía: le pone su correo a la
+   ficha. No toca el costo ni el estado, solo de quién es el trabajo. */
+const puedeAsignar=()=>['admin','planificacion'].includes(ROL);
+let COSTEADORES=null;
+async function costeadores(){
+  if(COSTEADORES)return COSTEADORES;
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/perfiles?select=email,nombre,rol&rol=eq.contador',{headers:hdr()});
+    COSTEADORES=r.ok?(await r.json()).filter(u=>u.email):[];
+  }catch(e){COSTEADORES=[]}
+  return COSTEADORES;
+}
+async function eligeCosteador(cuantas){
+  const us=await costeadores();
+  if(!us.length){toast('No hay ningún contador de costos','Crea primero el usuario en Configuración → Usuarios con el permiso "Contador de costos".');return null}
+  if(us.length===1){
+    const u=us[0];
+    return confirm('Pasar '+cuantas+' ficha'+(cuantas===1?'':'s')+' a '+(u.nombre||u.email)+'.\n\nPodrá llenarlas y guardar avance; cerrar el costo lo sigues haciendo tú.\n\n¿Sigo?')?u:null;
+  }
+  const lista=us.map((u,i)=>(i+1)+' · '+(u.nombre||u.email)).join('\n');
+  const q=prompt('¿A quién se las pasas?\n\n'+lista+'\n\nEscribe el número:','1');
+  const i=parseInt(q,10)-1;
+  return (i>=0&&i<us.length)?us[i]:null;
+}
+function duenoFicha(r){return String((FICHAS[r]||{}).autor||'').trim()}
+async function asignarRefs(refs,quitar){
+  if(!puedeAsignar())return sinPermiso();
+  const l=refs.filter(r=>FICHAS[r]);
+  if(!l.length){toast('No hay nada seleccionado','Marca las casillas de las fichas que le vas a pasar.');return}
+  const cerradas=l.filter(r=>costoCerrado(r));
+  if(cerradas.length&&!quitar&&!confirm(cerradas.length+' de las '+l.length+' ya tienen el costo cerrado.\n\nAunque se las pases, esas no las va a poder tocar: un costo cerrado no se reabre.\n\n¿Sigo igual?'))return;
+  let quien=null;
+  if(!quitar){quien=await eligeCosteador(l.length);if(!quien)return}
+  l.forEach(r=>{if(quitar)delete FICHAS[r].autor;else FICHAS[r].autor=String(quien.email).trim().toLowerCase()});
+  autosave();rowsProd();draw();rowsLista();
+  toast(quitar?'Fichas recuperadas':'Fichas pasadas',
+    quitar?l.length+' ficha'+(l.length===1?'':'s')+' vuelven a ser solo tuyas.'
+      :l.length+' ficha'+(l.length===1?'':'s')+' quedan a nombre de '+(quien.nombre||quien.email)+'.');
+}
+function asignarFicha(){
+  const r=cur;if(!FICHAS[r])return;
+  asignarRefs([r],!!duenoFicha(r));
+}
+function asignarSel(){asignarRefs([...SELP],false)}
 function duplicarActual(){const i=REFS.findIndex(x=>x.r===cur);if(i<0){toast('Sin referencia abierta','Abre una ficha primero.');return}duplicarProd(i)}
 function borrarProd(i){
   if(!puedeBorrar())return noBorra();
@@ -4321,6 +4377,8 @@ function aplicarRolUI(){
   /* con permiso de contador no se borra nada del catálogo */
   [$('bt-prod-del'),$('bt-arch-del')].forEach(e=>{if(e&&!puedeBorrar())e.classList.add('hide')});
   const bpd=$('bt-prod-del');if(bpd&&puedeBorrar())bpd.classList.remove('hide');
+  const bas2=$('bt-asignar');if(bas2&&!puedeAsignar())bas2.classList.add('hide');
+  const bc2=$('bulk-costeador');if(bc2&&!puedeAsignar())bc2.classList.add('hide');
   /* el texto de arriba no le puede hablar de carga masiva ni de fotos */
   if(esContador()){
     const ey=$('prod-eyebrow');if(ey)ey.textContent='Ficha de productos · se crean de uno en uno';
