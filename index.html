@@ -2996,6 +2996,8 @@ function hoy(){
   return d.getDate()+'-'+M[d.getMonth()]+'-'+d.getFullYear();
 }
 async function guardar(){
+  /* con un permiso que no cierra costos, el botón grande guarda el avance */
+  if(!puedeCerrarCosto()&&!enviaAprobacion())return guardarAvance('bt-save');
   const f=F(),ref=cur,b=$('bt-save');
   if(b)b.disabled=true;
   try{
@@ -3093,12 +3095,17 @@ function rowsHist(){
     bs.classList.remove('hide');br.classList.add('hide');
     /* Dos pasos: se va guardando el avance las veces que haga falta, y solo al
        final se aprueba, que es lo que congela el costo y cierra la versión. */
-    bs.textContent=enviaAprobacion()?'Enviar para aprobación':(f.saved?'Aprobar re-costeo · cerrar v'+(f.ver+1):'Aprobar costo · cerrar v'+f.ver);
-    if(bp&&!enviaAprobacion())bp.classList.remove('hide');
+    const cierra=puedeCerrarCosto();
+    bs.textContent=enviaAprobacion()?'Enviar para aprobación'
+      :!cierra?'Guardar avance'
+      :(f.saved?'Aprobar re-costeo · cerrar v'+(f.ver+1):'Aprobar costo · cerrar v'+f.ver);
+    /* el blanco de abajo haría lo mismo que el azul: sobra */
+    if(bp&&!enviaAprobacion()&&cierra)bp.classList.remove('hide');
     if(bg)bg.disabled=false; if(q){q.disabled=false;q.placeholder='Buscar tela, insumo, técnica de decoración o servicio…'}
     ph.textContent=enviaAprobacion()?(puedePreCostear()
         ?'Llena consumos y tiempos. "Guardar pre costeo" deja el precio con el que se le ofrece al cliente. Al enviar, un administrador revisa y cierra el costo.'
         :'Llena consumos y tiempos. Al enviar, un administrador revisa y cierra el costo con los precios vigentes.')
+      :!cierra?'Llena consumos y tiempos y usa "Guardar avance" las veces que haga falta: la ficha queda guardada y sigue abierta. Cerrar el costo lo hace la administradora cuando la revise.'
       :'Mientras trabajas usa "Guardar avance". Si vas a presentar la propuesta, "Guardar pre costeo" deja la foto del costo con el que se ofreció, sin cerrar la ficha. '
       +(f.saved?'Al aprobar se cierra la v'+(f.ver+1)+' con los costos y tarifas de hoy, y la v'+f.ver+' queda en el historial.'
       :'Al aprobar quedan congelados los costos del catálogo y las tarifas de mano de obra de hoy, y la referencia pasa a Costeada.');
@@ -4075,6 +4082,10 @@ const soloPrearmado=()=>ROL==='prearmado';
 const puedePreCostear=()=>['admin','planificacion','precosteo'].includes(ROL);
 /* el que entrega la ficha para que otro la apruebe */
 const enviaAprobacion=()=>['precosteo','prearmado'].includes(ROL);
+/* Cerrar el costo (aprobarlo y congelarlo) lo hace solo la administradora.
+   Los demás permisos llenan la ficha y guardan avance; ella la revisa y la
+   cierra. */
+const puedeCerrarCosto=()=>ROL==='admin';
 /* tocar el catálogo: precios de material, pantones, temporadas, colecciones */
 const puedeCatalogo=()=>['admin','planificacion'].includes(ROL);
 /* solo mira la lista de precios */
