@@ -4098,13 +4098,13 @@ const soloPrecios=()=>ROL==='precios';
 const esContador=()=>ROL==='contador';
 const yo=()=>String((SES&&SES.user&&SES.user.email)||'').trim().toLowerCase();
 const fichaMia=r=>{const f=FICHAS[r||cur];const a=f&&String(f.autor||'').trim().toLowerCase();return !!(a&&yo()&&a===yo())};
-/* Lo que traba al contador de costos es el ESTADO, no quién creó la prenda:
-   un costo CERRADO (Costeada) ya no se toca, y todo lo que siga abierto
-   (Borrador, En avance, Por aprobar) sí se puede trabajar, lo haya empezado
-   quien lo haya empezado. */
+/* El contador de costos trabaja SOLO las fichas que empezó él (su correo queda
+   guardado en la ficha) y SOLO mientras el costo siga abierto. Un costo cerrado
+   no se vuelve a tocar, ni el suyo: para eso se duplica la referencia. */
 const costoCerrado=r=>{const f=FICHAS[r||cur];return !!(f&&f.saved&&!f.edit)};
+const puedeTrabajar=r=>!esContador()||(fichaMia(r)&&!costoCerrado(r));
 /* al contador solo se le abre lo suyo; a los demás, todo lo que ya podían */
-const puedeTocarFicha=r=>!esContador()||!costoCerrado(r);
+const puedeTocarFicha=r=>puedeTrabajar(r);
 /* nadie borra productos, tandas ni maestros con este permiso */
 const puedeBorrar=()=>!esContador();
 /* puede ponerle precio al material que acaba de crear, sin tocar el resto del catálogo */
@@ -4117,7 +4117,7 @@ const puedeEnviarLista=()=>!esContador();
 /* Los datos de la prenda (referencia, nombre, categoría, fechas, foto, archivo)
    los cambia quien la está costeando, y solo mientras su costo siga abierto.
    Con cualquier otro permiso no cambia nada. */
-const puedeTocarProd=r=>!esContador()||!costoCerrado(r);
+const puedeTocarProd=r=>puedeTrabajar(r);
 const prodDeFila=i=>{const x=REFS[i];return x?x.r:''};
 /* Lo mismo con los materiales: el contador de costos da de alta los suyos y les
    pone precio, pero no le mueve el costo a una tela que ya usan otras fichas.
@@ -4293,7 +4293,7 @@ async function entrar(){
   rowsCatMat();rowsCentros();rowsCli();rowsProd();draw();
   aplicarRolUI();
   if(soloPrearmado()){toast('Modo prearmado','Puedes crear productos y llenar consumos y tiempos. Mueve el margen o el PVP para ver cómo queda el precio. Estos números son solo para probar: no se guardan. El costo lo cierra un administrador al aprobar.');go('prod')}
-  else if(esContador()){toast('Contador de costos','Puedes crear productos, costear todo lo que siga pendiente o en avance, y dar de alta materiales. Lo que ya dice Costeada no se vuelve a tocar: para re-costearlo se duplica la referencia. No se borra nada.');go('prod')}
+  else if(esContador()){toast('Contador de costos','Puedes crear productos, costear los tuyos y dar de alta materiales. Solo trabajas las fichas que empezaste tú y mientras sigan abiertas; el costo lo cierra la administradora. No se borra nada.');go('prod')}
   else if(ROL==='precosteo'){toast('Modo pre costeo','Puedes crear productos, llenar consumos y tiempos y guardar el pre costeo con el precio que se le ofrece al cliente. Cerrar la versión y cambiar tarifas o precios del catálogo lo hace un administrador.');go('prod')}
   else if(soloPrecios()){toast('Solo lista de precios','Tu usuario ve la lista de precios por cliente. No edita nada.');go('lista')}
   else if(!puedeEditar()){toast('Modo consulta','Tu usuario puede ver precios pero no editar.');go('lista')}
